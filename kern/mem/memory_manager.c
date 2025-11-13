@@ -417,7 +417,8 @@ int map_frame(uint32 *ptr_page_directory, struct FrameInfo *ptr_frame_info, uint
 			unmap_frame(ptr_page_directory , virtual_address);
 	}
 	ptr_frame_info->references++;
-
+	// added to the code by saber
+	ptr_frame_info->page_number = virtual_address / PAGE_SIZE;
 	/*********************************************************************************/
 	/*NEW'23 el7:)
 	 * map_frame(): KEEP THE VALUES OF THE AVAILABLE BITS*/
