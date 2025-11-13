@@ -49,7 +49,7 @@ inline void pt_set_page_permissions(uint32* directory, uint32 virtual_address, u
 //===============================
 //Should get ALL page permissions of the given VA
 //If the page table not exist, return -1
-inline int pt_get_page_permissions(uint32* directory, uint32 virtual_address )
+inline int pt_get_page_permissions(uint32* directory, uint32 virtual_address)
 {
 	//TODO: PRACTICE: fill this function.
 		//Comment the following line
@@ -58,14 +58,14 @@ inline int pt_get_page_permissions(uint32* directory, uint32 virtual_address )
 		//Get page table, check if exists
 		uint32* ptr_pt = NULL;
 		int ret = get_page_table(directory, virtual_address, &ptr_pt);
-		if (ptr_pt == NULL)
+		if (ret == TABLE_NOT_EXIST)
 			return -1;
 
 		//Get page table entry
 		uint32 pte = ptr_pt[PTX(virtual_address)];
 
-		if (pte == 0)
-			return -1;
+		//if (pte == 0)
+		//	panic("el imamo ali bel not present bashrrr");
 
 		return pte & 0x00000FFF;
 }
