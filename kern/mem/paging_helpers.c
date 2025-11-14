@@ -52,23 +52,16 @@ inline void pt_set_page_permissions(uint32* directory, uint32 virtual_address, u
 inline int pt_get_page_permissions(uint32* directory, uint32 virtual_address)
 {
 	//TODO: PRACTICE: fill this function.
-		//Comment the following line
-		//panic("pt_get_page_permissions() is not implemented yet!");
+	//Comment the following line
+	//panic("pt_get_page_permissions() is not implemented yet!");
+	uint32* ptr_pt = NULL;
+	int ret = get_page_table(directory, virtual_address, &ptr_pt);
+	if (ret == TABLE_NOT_EXIST)
+		return -1;
 
-		//Get page table, check if exists
-		uint32* ptr_pt = NULL;
-		int ret = get_page_table(directory, virtual_address, &ptr_pt);
-		if (ret == TABLE_NOT_EXIST)
-			return -1;
+	uint32 pte = ptr_pt[PTX(virtual_address)];
 
-		//Get page table entry
-		uint32 pte = ptr_pt[PTX(virtual_address)];
-		cprintf("Page Table Entry = %x\n", pte);
-
-		//if (pte == 0)
-		//	panic("el imamo ali bel not present bashrrr");
-
-		return pte & 0x00000FFF;
+	return pte & 0x00000FFF;
 }
 
 //===============================

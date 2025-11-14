@@ -166,36 +166,20 @@ void fault_handler(struct Trapframe *tf)
 			//(e.g. pointing to unmarked user heap page, kernel or wrong access rights),
 			//your code is here
 			int permissions = pt_get_page_permissions(faulted_env->env_page_directory,fault_va);
-			cprintf("Permissions = %x\n", permissions);
-			cprintf("Permissions & PERM_USER = %x\n", permissions&PERM_USER);
+			if (fault_va >= USER_HEAP_START && fault_va < USER_HEAP_MAX)
+			{
+				if ((permissions & PERM_UHPAGE) == 0)
+					env_exit();
+			}
+			if (fault_va >= USER_LIMIT)
+				env_exit();
 			if (permissions != 0)
 			{
 				if ((permissions & PERM_USER) == 0)
-				{
-					cprintf("ACCESS RIGHTS VIOLATION: Exiting env...\n");
 					env_exit();
-				}
-				if (fault_va >= USER_LIMIT)
-				{
-					cprintf("ACCESS RIGHTS VIOLATION: Exiting env...\n");
-					env_exit();
-				}
-				if ((permissions & PERM_UHPAGE) == 0)
-				{
-					cprintf("TRYING TO ACCESS UNMARKED HEAP PAGE: Exiting env...\n");
-					env_exit();
-				}
 				if ((tf->tf_err & FEC_WR) && (permissions & PERM_WRITEABLE) == 0)
-				{
-					cprintf("ACCESS RIGHTS VIOLATION: Exiting env...\n");
 					env_exit();
-				}
 			}
-//			if((fault_va>=USER_LIMIT)||((permission&PERM_UHPAGE)==0)||((tf->tf_err&FEC_WR)&&(permission&PERM_WRITEABLE)==0)){
-//						panic("ila der3 el Asad shabab el7ars elgomhory...");
-//						env_exit();
-//
-//			}
 			/*============================================================================================*/
 		}
 
