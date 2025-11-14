@@ -63,6 +63,7 @@ inline int pt_get_page_permissions(uint32* directory, uint32 virtual_address)
 
 		//Get page table entry
 		uint32 pte = ptr_pt[PTX(virtual_address)];
+		cprintf("Page Table Entry = %x\n", pte);
 
 		//if (pte == 0)
 		//	panic("el imamo ali bel not present bashrrr");
