@@ -165,7 +165,12 @@ void fault_handler(struct Trapframe *tf)
 			//TODO: [PROJECT'25.GM#3] FAULT HANDLER I - #2 Check for invalid pointers
 			//(e.g. pointing to unmarked user heap page, kernel or wrong access rights),
 			//your code is here
+			int permission=pt_get_page_permissions(faulted_env->env_page_directory,fault_va);
+			if((fault_va>=USER_LIMIT)||((permission&PERM_UHPAGE)==0)||((tf->tf_err&FEC_WR)&&(permission&PERM_WRITEABLE)==0)){
+						panic("ila der3 el Asad shabab el7ars elgomhory...");
+						env_exit();
 
+			}
 			/*============================================================================================*/
 		}
 
@@ -256,9 +261,26 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 	if(wsSize < (faulted_env->page_WS_max_size))
 	{
 		//TODO: [PROJECT'25.GM#3] FAULT HANDLER I - #3 placement
-		//Your code is here
-		//Comment the following line
-		panic("page_fault_handler().PLACEMENT is not implemented yet...!!");
+				//Your code is here
+				//Comment the following line
+				//panic("page_fault_handler().PLACEMENT is not implemented yet...!!");
+				fault_va = ROUNDDOWN(fault_va, PAGE_SIZE);
+				struct FrameInfo *frame=NULL;
+					allocate_frame(&frame);
+					map_frame(faulted_env->env_page_directory,frame,fault_va,PERM_USER|PERM_WRITEABLE);
+					int is_page_read=pf_read_env_page(faulted_env,(void*)fault_va);
+					if(is_page_read == E_PAGE_NOT_EXIST_IN_PF){
+						if (!((fault_va >= USER_HEAP_START && fault_va < USER_HEAP_MAX) ||
+										(fault_va >= USTACKBOTTOM && fault_va < USTACKTOP)))
+										env_exit();
+			}
+					struct WorkingSetElement* wse = env_page_ws_list_create_element(faulted_env, fault_va);
+		#if USE_KHEAP
+				LIST_INSERT_TAIL(&(faulted_env->page_WS_list),wse);
+		#else
+				LIST_INSERT_TAIL(&(faulted_env->PageWorkingSetList),wse);
+		#endif
+		//panic("page_fault_handler().PLACEMENT is not implemented yet...!!");
 	}
 	else
 	{
