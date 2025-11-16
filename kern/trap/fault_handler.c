@@ -259,7 +259,7 @@ int get_optimal_num_faults(struct WS_List *initWorkingSet, int maxWSSize, struct
 	//Comment the following line
 	panic("get_optimal_num_faults() is not implemented yet...!!");
 }
-
+// USE_KHEAP NEEDS TO BE WORKED ON WHEN IT IS 0 (JUST A PROBABILITY NOT CERTAIN)
 void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 {
 #if USE_KHEAP
