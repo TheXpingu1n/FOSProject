@@ -266,7 +266,7 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 	struct WorkingSetElement *victimWSElement = NULL;
 	uint32 wsSize = LIST_SIZE(&(faulted_env->page_WS_list));
 #else
-	//int iWS =faulted_env->page_last_WS_index;
+	int iWS =faulted_env->page_last_WS_index;
 	uint32 wsSize = env_page_ws_get_size(faulted_env);
 #endif
 
@@ -288,15 +288,15 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 				env_exit();
 			}
 		}
-		//struct WorkingSetElement* wse = env_page_ws_list_create_element(faulted_env, fault_va);
-		//LIST_INSERT_TAIL(&(faulted_env->page_WS_list), wse);
-		//faulted_env->page_last_WS_element = NULL;
+		struct WorkingSetElement* wse = env_page_ws_list_create_element(faulted_env, fault_va);
+		LIST_INSERT_TAIL(&(faulted_env->page_WS_list), wse);
+		faulted_env->page_last_WS_element = NULL;
 
-		//uint32 newWSsize = LIST_SIZE(&(faulted_env->page_WS_list));
+		uint32 newWSsize = LIST_SIZE(&(faulted_env->page_WS_list));
 
-		//if (newWSsize == (faulted_env->page_WS_max_size))
+		if (newWSsize == (faulted_env->page_WS_max_size))
 		{
-			//faulted_env->page_last_WS_element = LIST_FIRST(&(faulted_env->page_WS_list));
+			faulted_env->page_last_WS_element = LIST_FIRST(&(faulted_env->page_WS_list));
 		}
 	}
 	else
