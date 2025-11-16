@@ -474,6 +474,7 @@ unsigned int kheap_virtual_address(unsigned int physical_address)
 	  struct FrameInfo *frame_info = to_frame_info(physical_address);
 	  if(frame_info != NULL){
 		  uint32 page_number = frame_info->page_number;
+		  if (page_number == 0) return 0;
 		  uint32 offset = physical_address & 0xFFF;
 		  uint32 virtual_address = page_number * PAGE_SIZE ;
 		  virtual_address += offset ;
@@ -497,9 +498,11 @@ unsigned int kheap_physical_address(unsigned int virtual_address) {
 
     int TableIdx = PTX(virtual_address);
     uint32 *ptr_page_table = NULL;
+
     int ret = get_page_table(ptr_page_directory, virtual_address, &ptr_page_table);
     if (ptr_page_table != NULL) {
         uint32 Entry = ptr_page_table[TableIdx];
+        if ((Entry & PERM_PRESENT) == 0) return 0;
         uint32 offset = virtual_address & 0xFFF;
         uint32 PhysicalAddress = Entry & 0xFFFFF000;
         PhysicalAddress += offset;
