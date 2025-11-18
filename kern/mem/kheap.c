@@ -461,7 +461,7 @@ void kfree(void* virtual_address)
 
 	}
 	//Comment the following line
-	panic("kfree(): Invalid Address!!");
+	//panic("kfree(): Invalid Address!!");
 }
 
 //=================================

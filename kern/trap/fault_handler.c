@@ -165,6 +165,7 @@ void fault_handler(struct Trapframe *tf)
 			//TODO: [PROJECT'25.GM#3] FAULT HANDLER I - #2 Check for invalid pointers
 			//(e.g. pointing to unmarked user heap page, kernel or wrong access rights),
 			//your code is here
+			//#if USE_KHEAP
 			int permissions = pt_get_page_permissions(faulted_env->env_page_directory,fault_va);
 			if (fault_va >= USER_HEAP_START && fault_va < USER_HEAP_MAX)
 			{
@@ -183,6 +184,7 @@ void fault_handler(struct Trapframe *tf)
 			if (permissions == -1)
 				env_exit();
 			/*============================================================================================*/
+			//#endif
 		}
 
 		/*2022: Check if fault due to Access Rights */
@@ -317,7 +319,53 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 				//TODO: [PROJECT'25.IM#6] FAULT HANDLER II - #2 LRU Aging Replacement
 				//Your code is here
 				//Comment the following line
-				panic("page_fault_handler().REPLACEMENT is not implemented yet...!!");
+				struct WorkingSetElement* ws_iter;
+				unsigned int age = UINT_MAX;
+				LIST_FOREACH_SAFE(ws_iter,&(faulted_env->page_WS_list), WorkingSetElement)
+				{
+					if(ws_iter->time_stamp <= age)
+					{
+						age = ws_iter->time_stamp;
+						victimWSElement = ws_iter;
+					}
+				}
+				int perms = pt_get_page_permissions(faulted_env->env_page_directory,victimWSElement->virtual_address);
+				uint32* ptr_page_table;
+				struct FrameInfo *frame = get_frame_info(faulted_env->env_page_directory,victimWSElement->virtual_address,&ptr_page_table);
+				int update_ret;
+				if(perms & PERM_MODIFIED)
+				{
+					update_ret = pf_update_env_page(faulted_env,victimWSElement->virtual_address,frame);
+					if(update_ret == E_NO_PAGE_FILE_SPACE)
+					{
+						panic("el imamo ali bel full space bashrrr");
+					}
+				}
+
+				unmap_frame(faulted_env->env_page_directory,victimWSElement->virtual_address);
+				free_frame(frame);
+				//tlb_invalidate(faulted_env->env_page_directory,(void*)victimWSElement->virtual_address);
+				LIST_REMOVE(&(faulted_env->page_WS_list),victimWSElement);
+
+				// now it is time for reading to memory
+				struct FrameInfo *new_frame = NULL;
+				allocate_frame(&new_frame);
+				map_frame(faulted_env->env_page_directory, new_frame, fault_va, PERM_USER|PERM_WRITEABLE);
+				int reti = pf_read_env_page(faulted_env,(void*)fault_va);
+				if(reti == E_PAGE_NOT_EXIST_IN_PF)
+				{
+					if (!((fault_va >= USER_HEAP_START && fault_va < USER_HEAP_MAX) ||
+					(fault_va >= USTACKBOTTOM && fault_va < USTACKTOP)))
+					{
+						env_exit();
+					}
+				}
+				struct WorkingSetElement* wse = env_page_ws_list_create_element(faulted_env, fault_va);
+				LIST_INSERT_TAIL(&(faulted_env->page_WS_list), wse);
+				//uint32 newWSsize = LIST_SIZE(&(faulted_env->page_WS_list));
+				faulted_env->page_last_WS_element = LIST_FIRST(&(faulted_env->page_WS_list));
+
+				//panic("page_fault_handler().REPLACEMENT is not implemented yet...!!");
 			}
 			else if (isPageReplacmentAlgorithmModifiedCLOCK())
 			{

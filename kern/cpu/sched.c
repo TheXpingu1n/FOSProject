@@ -1,7 +1,7 @@
 #include "sched.h"
 
 #include <inc/assert.h>
-
+//#include <inc/queue.h>
 #include <kern/proc/user_environment.h>
 #include <kern/trap/trap.h>
 #include <kern/mem/kheap.h>
@@ -10,7 +10,7 @@
 #include <kern/cmd/command_prompt.h>
 #include <kern/cpu/cpu.h>
 #include <kern/cpu/picirq.h>
-
+//#include <inc/environment_definitions.h>
 
 uint32 isSchedMethodRR(){return (scheduler_method == SCH_RR);}
 uint32 isSchedMethodMLFQ(){return (scheduler_method == SCH_MLFQ); }
@@ -367,6 +367,33 @@ void update_WS_time_stamps()
 	//TODO: [PROJECT'25.IM#6] FAULT HANDLER II - #1 update_WS_time_stamps
 	//Your code is here
 	//Comment the following line
-	panic("update_WS_time_stamps is not implemented yet...!!");
+#if USE_KHEAP
+	unsigned int mask;
+	unsigned int clearMask;
+
+	struct WorkingSetElement* curr_page;
+	struct Env* current_process = get_cpu_proc();
+
+	LIST_FOREACH(curr_page,&(current_process->page_WS_list))
+	{
+
+		curr_page->time_stamp = (curr_page->time_stamp >> 1);
+		uint32 permissions = pt_get_page_permissions(current_process->env_page_directory,curr_page->virtual_address);
+		//check condition if permissions = -1
+		if (permissions == -1) continue;
+		// get used bit
+		uint32 used_bit = permissions & PERM_USED;
+		mask = (1u << 31);
+		clearMask= ~(mask);
+
+		if(used_bit != 0)
+			curr_page->time_stamp = (curr_page->time_stamp | mask);
+		else
+			curr_page->time_stamp = (curr_page->time_stamp & clearMask);
+
+		pt_set_page_permissions(current_process->env_page_directory,curr_page->virtual_address,0,PERM_USED);
+	}
+#endif
+	//panic("update_WS_time_stamps is not implemented yet...!!");
 
 }
