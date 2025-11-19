@@ -312,7 +312,76 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 				//TODO: [PROJECT'25.IM#1] FAULT HANDLER II - #3 Clock Replacement
 				//Your code is here
 				//Comment the following line
-				panic("page_fault_handler().REPLACEMENT is not implemented yet...!!");
+				//panic("page_fault_handler().REPLACEMENT is not implemented yet...!!");
+				cprintf("=== CLOCK REPLACEMENT STARTING ===\n");
+				cprintf("page_last_WS_element = %p\n", faulted_env->page_last_WS_element);
+				cprintf("WS list empty? %d\n", LIST_EMPTY(&(faulted_env->page_WS_list)));
+				cprintf("WS max size = %d\n", faulted_env->page_WS_max_size);
+				cprintf("fault_va = %x\n", fault_va);
+				cprintf("WS List BEFORE DETERMINING VICTIM:\n");
+				env_page_ws_print(faulted_env);
+
+//				if (faulted_env->page_last_WS_element == NULL) {
+//				    panic("page_last_WS_element is NULL before replacement!");
+//				}
+//				while (victimWSElement == NULL)
+//				{
+//
+//				}
+				for (int i = 0; i < faulted_env->page_WS_max_size; ++i)
+				{
+					int last_WS_element_perms = pt_get_page_permissions(faulted_env->env_page_directory, faulted_env->page_last_WS_element->virtual_address);
+					if ((last_WS_element_perms & PERM_USED) == 0)
+					{
+						victimWSElement = faulted_env->page_last_WS_element;
+						break;
+					}
+					else
+					{
+						pt_set_page_permissions(faulted_env->env_page_directory, faulted_env->page_last_WS_element->virtual_address, 0, PERM_USED);
+						faulted_env->page_last_WS_element = LIST_NEXT(faulted_env->page_last_WS_element);
+						if (faulted_env->page_last_WS_element == NULL)
+							faulted_env->page_last_WS_element = LIST_FIRST(&(faulted_env->page_WS_list));
+					}
+				}
+				if (victimWSElement == NULL)
+					victimWSElement = faulted_env->page_last_WS_element;
+				uint32 victim_va = victimWSElement->virtual_address;
+				cprintf("WS List AFTER DETERMINING VICTIM:\n");
+				env_page_ws_print(faulted_env);
+
+				//Replace
+				uint32* ptr_page_table;
+				struct FrameInfo* ptr_frame = get_frame_info(faulted_env->env_page_directory, victimWSElement->virtual_address, &ptr_page_table);
+				int victim_perms = pt_get_page_permissions(faulted_env->env_page_directory, victimWSElement->virtual_address);
+				if ((victim_perms & PERM_MODIFIED) != 0)
+					pf_update_env_page(faulted_env, victimWSElement->virtual_address, ptr_frame);
+				unmap_frame(faulted_env->env_page_directory, victimWSElement->virtual_address);
+				//free_frame(ptr_frame);
+
+//				faulted_env->page_last_WS_element = LIST_NEXT(faulted_env->page_last_WS_element);
+//				LIST_REMOVE(&(faulted_env->page_WS_list), victimWSElement);
+
+				//allocate_frame(&ptr_frame);
+				map_frame(faulted_env->env_page_directory, ptr_frame, fault_va, PERM_USER|PERM_WRITEABLE);
+				int ret = pf_read_env_page(faulted_env,(void*)fault_va);
+				if(ret == E_PAGE_NOT_EXIST_IN_PF)
+				{
+					if (!((fault_va >= USER_HEAP_START && fault_va < USER_HEAP_MAX) ||
+						(fault_va >= USTACKBOTTOM && fault_va < USTACKTOP)))
+					{
+						env_exit();
+					}
+				}
+				victimWSElement->virtual_address = ROUNDDOWN(fault_va, PAGE_SIZE);
+				faulted_env->page_last_WS_element = LIST_NEXT(victimWSElement);
+				uint32 newWSsize = LIST_SIZE(&(faulted_env->page_WS_list));
+				if (faulted_env->page_last_WS_element == NULL && newWSsize == faulted_env->page_WS_max_size)
+					faulted_env->page_last_WS_element = LIST_FIRST(&(faulted_env->page_WS_list));
+
+				cprintf("WS List AFTER REPLACEMENT:\n");
+				env_page_ws_print(faulted_env);
+
 			}
 			else if (isPageReplacmentAlgorithmLRU(PG_REP_LRU_TIME_APPROX))
 			{
