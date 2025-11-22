@@ -692,8 +692,20 @@ void env_set_priority(int envID, int priority)
 {
 	//TODO: [PROJECT'25.IM#4] CPU SCHEDULING - #1 env_set_priority
 	//Your code is here
+	struct Env *env ;
+	if( envid2env ( envID , &env , 0 ) == 0 ){
+		env->priority = priority ;
+		if( env -> env_status == ENV_READY ){
+			sched_remove_ready(env);
+			sched_insert_ready(env);
+		}
+		return;
+	}else{
+		return;
+	}
+
 	//Comment the following line
-	panic("env_set_priority() is not implemented yet...!!");
+	//panic("env_set_priority() is not implemented yet...!!");
 }
 void sched_set_starv_thresh(uint32 starvThresh)
 {
