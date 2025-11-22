@@ -198,8 +198,8 @@ void fault_handler(struct Trapframe *tf)
 		faulted_env->pageFaultsCounter ++ ;
 
 				//cprintf("[%08s] user PAGE fault va %08x\n", faulted_env->prog_name, fault_va);
-				cprintf("\nPage working set BEFORE fault handler...\n");
-				env_page_ws_print(faulted_env);
+				//cprintf("\nPage working set BEFORE fault handler...\n");
+				//env_page_ws_print(faulted_env);
 		//int ffb = sys_calculate_free_frames();
 
 		if(isBufferingEnabled())
@@ -211,8 +211,8 @@ void fault_handler(struct Trapframe *tf)
 			page_fault_handler(faulted_env, fault_va);
 		}
 
-				cprintf("\nPage working set AFTER fault handler...\n");
-				env_page_ws_print(faulted_env);
+				//cprintf("\nPage working set AFTER fault handler...\n");
+				//env_page_ws_print(faulted_env);
 				//int ffa = sys_calculate_free_frames();
 				//cprintf("fault handling @%x: difference in free frames (after - before = %d)\n", fault_va, ffa - ffb);
 	}
@@ -270,7 +270,68 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 		//TODO: [PROJECT'25.IM#1] FAULT HANDLER II - #1 Optimal Reference Stream
 		//Your code is here
 		//Comment the following line
-		panic("page_fault_handler().REPLACEMENT is not implemented yet...!!");
+		//panic("page_fault_handler().REPLACEMENT is not implemented yet...!!");
+
+		cprintf("INITIAL WS BEFORE HANDLING:\n");
+		env_page_ws_print(faulted_env);
+		//keep track of active WS
+		if (!faulted_env->opt_is_activeWS_initialized)
+		{
+			faulted_env->opt_activeWS = (uint32*)kmalloc(faulted_env->page_WS_max_size * sizeof(uint32));
+			faulted_env->opt_activeWS_size = 0;
+			struct WorkingSetElement* ws_iter;
+			uint32 initialWS_size = LIST_SIZE(&(faulted_env->page_WS_list));
+			LIST_FOREACH_SAFE(ws_iter, &(faulted_env->page_WS_list), WorkingSetElement)
+			{
+				if (ws_iter != NULL)
+				{
+					faulted_env->opt_activeWS[faulted_env->opt_activeWS_size] = ws_iter->virtual_address;
+					faulted_env->opt_activeWS_size++;
+				}
+			}
+			faulted_env->opt_is_activeWS_initialized = 1;
+		}
+
+		//If page not in mem: read it
+		//else: set its present bit
+		int ret = pf_read_env_page(faulted_env, (void*) fault_va);
+		if (ret == E_PAGE_NOT_EXIST_IN_PF)
+			pt_set_page_permissions(faulted_env->env_page_directory, fault_va, PERM_PRESENT, 0);
+
+		//If faulted page not in WS & active WS is full: reset present bits, delete all pages
+		bool is_in_activeWS = 0;
+		uint32 fault_va_rounded = ROUNDDOWN(fault_va, PAGE_SIZE);
+		for (int i = 0; i < faulted_env->opt_activeWS_size; i++)
+		{
+			if (faulted_env->opt_activeWS[i] == fault_va_rounded)
+			{
+				is_in_activeWS = 1;
+				break;
+			}
+		}
+		if (!is_in_activeWS)
+		{
+			if (faulted_env->opt_activeWS_size == faulted_env->page_WS_max_size)
+			{
+				for (int i = 0; i < faulted_env->opt_activeWS_size; i++)
+				{
+					pt_set_page_permissions(faulted_env->env_page_directory, faulted_env->opt_activeWS[i], 0, PERM_PRESENT);
+				}
+				faulted_env->opt_activeWS_size = 0;
+			}
+			//add page to active ws
+			faulted_env->opt_activeWS[faulted_env->opt_activeWS_size] = fault_va_rounded;
+			pt_set_page_permissions(faulted_env->env_page_directory, fault_va, PERM_PRESENT, 0);
+			faulted_env->opt_activeWS_size++;
+		}
+
+		//add page to ref stream list
+		struct PageRefElement* page_ref = (struct PageRefElement*)kmalloc(sizeof(struct PageRefElement));
+		page_ref->virtual_address = fault_va_rounded;
+		LIST_INSERT_TAIL(&(faulted_env->referenceStreamList), page_ref);
+
+		cprintf("INITIAL WS AFTER FAULT IS HANDLED:\n");
+		env_page_ws_print(faulted_env);
 	}
 	else
 	{
