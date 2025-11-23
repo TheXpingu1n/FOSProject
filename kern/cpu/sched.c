@@ -370,11 +370,12 @@ void update_WS_time_stamps()
 #if USE_KHEAP
 	unsigned int mask;
 	unsigned int clearMask;
-
+	mask = 0x80000000;
+	clearMask= ~(mask);
 	struct WorkingSetElement* curr_page;
 	struct Env* current_process = get_cpu_proc();
 
-	LIST_FOREACH(curr_page,&(current_process->page_WS_list))
+	LIST_FOREACH_SAFE(curr_page,&(current_process->page_WS_list),WorkingSetElement)
 	{
 
 		curr_page->time_stamp = (curr_page->time_stamp >> 1);
@@ -383,8 +384,7 @@ void update_WS_time_stamps()
 		if (permissions == -1) continue;
 		// get used bit
 		uint32 used_bit = permissions & PERM_USED;
-		mask = (1u << 31);
-		clearMask= ~(mask);
+
 
 		if(used_bit != 0)
 			curr_page->time_stamp = (curr_page->time_stamp | mask);

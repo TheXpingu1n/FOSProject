@@ -72,10 +72,9 @@ void _main(void)
 		uint32 expectedNumOfWrites = 6;
 		uint32 expectedNumOfReads = 17;
 		if (myEnv->nPageIn != expectedNumOfReads || myEnv->nPageOut != expectedNumOfWrites || myEnv->pageFaultsCounter != expectedNumOfFaults)
-			cprintf("no of reads %d \n",myEnv->nPageIn);
-			cprintf("no of writes %d \n",myEnv->nPageOut);
-			cprintf("no of page faults %d \n",myEnv->pageFaultsCounter);
+		{
 			panic("LRU alg. failed.. unexpected number of disk access");
+	}
 	}
 
 	cprintf_colored(TEXT_light_green, "%~\nCongratulations!! test PAGE replacement [LRU Alg.] is completed successfully.\n");

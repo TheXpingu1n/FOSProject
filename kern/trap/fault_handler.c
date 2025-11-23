@@ -435,7 +435,7 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 				unsigned int age = UINT_MAX;
 				LIST_FOREACH_SAFE(ws_iter,&(faulted_env->page_WS_list), WorkingSetElement)
 				{
-					if(ws_iter->time_stamp <= age)
+					if(ws_iter->time_stamp < age)
 					{
 						age = ws_iter->time_stamp;
 						victimWSElement = ws_iter;
@@ -454,10 +454,7 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 					}
 				}
 
-				unmap_frame(faulted_env->env_page_directory,victimWSElement->virtual_address);
-				free_frame(frame);
-				//tlb_invalidate(faulted_env->env_page_directory,(void*)victimWSElement->virtual_address);
-				LIST_REMOVE(&(faulted_env->page_WS_list),victimWSElement);
+			    unmap_frame(faulted_env->env_page_directory,victimWSElement->virtual_address);
 
 				// now it is time for reading to memory
 				struct FrameInfo *new_frame = NULL;
@@ -472,10 +469,10 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 						env_exit();
 					}
 				}
-				struct WorkingSetElement* wse = env_page_ws_list_create_element(faulted_env, fault_va);
-				LIST_INSERT_TAIL(&(faulted_env->page_WS_list), wse);
-				//uint32 newWSsize = LIST_SIZE(&(faulted_env->page_WS_list));
-				faulted_env->page_last_WS_element = LIST_FIRST(&(faulted_env->page_WS_list));
+				victimWSElement->virtual_address = ROUNDDOWN(fault_va, PAGE_SIZE);
+				//struct WorkingSetElement* wse = env_page_ws_list_create_element(faulted_env, fault_va);
+				victimWSElement->time_stamp = 0;
+				//pt_set_page_permissions(faulted_env->env_page_directory,victimWSElement->virtual_address,PERM_USED,0);
 
 				//panic("page_fault_handler().REPLACEMENT is not implemented yet...!!");
 			}
