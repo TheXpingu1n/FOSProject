@@ -471,7 +471,7 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 				}
 				victimWSElement->virtual_address = ROUNDDOWN(fault_va, PAGE_SIZE);
 				//struct WorkingSetElement* wse = env_page_ws_list_create_element(faulted_env, fault_va);
-				victimWSElement->time_stamp = 0;
+				victimWSElement->time_stamp = 0x80000000;
 				//pt_set_page_permissions(faulted_env->env_page_directory,victimWSElement->virtual_address,PERM_USED,0);
 
 				//panic("page_fault_handler().REPLACEMENT is not implemented yet...!!");
@@ -481,7 +481,85 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 				//TODO: [PROJECT'25.IM#6] FAULT HANDLER II - #3 Modified Clock Replacement
 				//Your code is here
 				//Comment the following line
-				panic("page_fault_handler().REPLACEMENT is not implemented yet...!!");
+				bool found = 0;
+				while(found == 0)
+				{
+					victimWSElement = faulted_env->page_last_WS_element;
+					//try 1
+					for (int i = 0; i < faulted_env->page_WS_max_size; ++i)
+					{
+						int perms = pt_get_page_permissions(faulted_env->env_page_directory,victimWSElement->virtual_address);
+						if(perms == -1)
+							panic("ela der3 al OS shabab elclock elgomhory");
+						if(((perms & PERM_USED) == 0) && ((perms & PERM_MODIFIED) == 0))
+						{
+							found = 1;
+							break;
+						}
+
+						victimWSElement = LIST_NEXT(victimWSElement);
+						uint32 newWSsize = LIST_SIZE(&(faulted_env->page_WS_list));
+						//&& newWSsize == faulted_env->page_WS_max_size
+						if(victimWSElement == NULL)
+							victimWSElement = LIST_FIRST(&(faulted_env->page_WS_list));
+					}
+					if(found)
+						break;
+					//try 2
+					for (int i = 0; i < faulted_env->page_WS_max_size; ++i)
+						{
+							int perms = pt_get_page_permissions(faulted_env->env_page_directory,victimWSElement->virtual_address);
+							if(perms == -1)
+								panic("ela der3 al OS shabab elclock elgomhory");
+							if(((perms & PERM_USED) == 0))
+							{
+									found = 1;
+									break;
+							}
+							pt_set_page_permissions(faulted_env->env_page_directory,victimWSElement->virtual_address,0,PERM_USED);
+							victimWSElement = LIST_NEXT(victimWSElement);
+							uint32 newWSsize = LIST_SIZE(&(faulted_env->page_WS_list));
+							//&& newWSsize == faulted_env->page_WS_max_size
+							if(victimWSElement == NULL)
+								victimWSElement = LIST_FIRST(&(faulted_env->page_WS_list));
+						}
+				}
+				//know it is modified or not
+				int perms = pt_get_page_permissions(faulted_env->env_page_directory,victimWSElement->virtual_address);
+				uint32* ptr_page_table;
+				struct FrameInfo *frame = get_frame_info(faulted_env->env_page_directory,victimWSElement->virtual_address,&ptr_page_table);
+				int update_ret;
+				if(perms & PERM_MODIFIED)
+				{
+					update_ret = pf_update_env_page(faulted_env,victimWSElement->virtual_address,frame);
+					if(update_ret == E_NO_PAGE_FILE_SPACE)
+					{
+						panic("el imamo ali bel full space bashrrr");
+					}
+				}
+
+				unmap_frame(faulted_env->env_page_directory,victimWSElement->virtual_address);
+
+				// now it is time for reading to memory
+				struct FrameInfo *new_frame = NULL;
+				allocate_frame(&new_frame);
+				map_frame(faulted_env->env_page_directory, new_frame, fault_va, PERM_USER|PERM_WRITEABLE);
+				int reti = pf_read_env_page(faulted_env,(void*)fault_va);
+				if(reti == E_PAGE_NOT_EXIST_IN_PF)
+				{
+					if (!((fault_va >= USER_HEAP_START && fault_va < USER_HEAP_MAX) ||
+							(fault_va >= USTACKBOTTOM && fault_va < USTACKTOP)))
+							{
+										env_exit();
+							}
+				}
+				victimWSElement->virtual_address = ROUNDDOWN(fault_va, PAGE_SIZE);
+				faulted_env->page_last_WS_element = LIST_NEXT(victimWSElement);
+				uint32 newWSsize = LIST_SIZE(&(faulted_env->page_WS_list));
+				//&& newWSsize == faulted_env->page_WS_max_size
+				if (faulted_env->page_last_WS_element == NULL)
+					faulted_env->page_last_WS_element = LIST_FIRST(&(faulted_env->page_WS_list));
+			//	panic("page_fault_handler().REPLACEMENT is not implemented yet...!!");
 			}
 		}
 	}
