@@ -271,12 +271,26 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 		//Your code is here
 		//Comment the following line
 		//panic("page_fault_handler().REPLACEMENT is not implemented yet...!!");
-
-		cprintf("INITIAL WS BEFORE HANDLING:\n");
+		cprintf("\n====ENTERING OPTIMAL ALGORITHM====\n");
+		cprintf("Initial WS BEFORE handling:\n");
 		env_page_ws_print(faulted_env);
+
+		cprintf("Active WS BEFORE:\n");
+		for (int i = 0; i < faulted_env->opt_activeWS_max_size; i++)
+		{
+			if (faulted_env->opt_activeWS[i])
+			{
+				cprintf("VA at index %d = %x\n", i, faulted_env->opt_activeWS[i]);
+			}
+			else
+			{
+				cprintf("EMPTY LOCATION");
+			}
+		}
 		//keep track of active WS
 		if (!faulted_env->opt_is_activeWS_initialized)
 		{
+			cprintf("Keeping track of active WS in an array\n");
 			faulted_env->opt_activeWS = (uint32*)kmalloc(faulted_env->page_WS_max_size * sizeof(uint32));
 			faulted_env->opt_activeWS_size = 0;
 			struct WorkingSetElement* ws_iter;
@@ -292,6 +306,7 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 			faulted_env->opt_is_activeWS_initialized = 1;
 		}
 
+		cprintf("Checking if page in memory or not\n");
 		//If page not in mem: read it
 		//else: set its present bit
 		int ret = pf_read_env_page(faulted_env, (void*) fault_va);
@@ -311,6 +326,7 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 		}
 		if (!is_in_activeWS)
 		{
+			cprintf("Page not in active WS\n");
 			if (faulted_env->opt_activeWS_size == faulted_env->page_WS_max_size)
 			{
 				for (int i = 0; i < faulted_env->opt_activeWS_size; i++)
@@ -326,12 +342,25 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 		}
 
 		//add page to ref stream list
+		cprintf("Adding page to ref stream list\n");
 		struct PageRefElement* page_ref = (struct PageRefElement*)kmalloc(sizeof(struct PageRefElement));
 		page_ref->virtual_address = fault_va_rounded;
 		LIST_INSERT_TAIL(&(faulted_env->referenceStreamList), page_ref);
 
-		cprintf("INITIAL WS AFTER FAULT IS HANDLED:\n");
+		cprintf("Initial WS AFTER fault is handled:\n");
 		env_page_ws_print(faulted_env);
+		cprintf("Active WS AFTER:\n");
+				for (int i = 0; i < faulted_env->opt_activeWS_max_size; i++)
+				{
+					if (faulted_env->opt_activeWS[i])
+					{
+						cprintf("VA at index %d = %x\n", i, faulted_env->opt_activeWS[i]);
+					}
+					else
+					{
+						cprintf("EMPTY LOCATION");
+					}
+				}
 	}
 	else
 	{
@@ -396,23 +425,24 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 				}
 				if (victimWSElement == NULL)
 					victimWSElement = faulted_env->page_last_WS_element;
-				uint32 victim_va = victimWSElement->virtual_address;
 
-				//remove victim page from frame, write to disk if modified
+				//remove victim page from frame, if modified: update page file
 				uint32* ptr_page_table;
-				struct FrameInfo* ptr_frame = get_frame_info(faulted_env->env_page_directory, victimWSElement->virtual_address, &ptr_page_table);
+				struct FrameInfo *ptr_frame = get_frame_info(faulted_env->env_page_directory, victimWSElement->virtual_address, &ptr_page_table);
 				int victim_perms = pt_get_page_permissions(faulted_env->env_page_directory, victimWSElement->virtual_address);
-				if ((victim_perms & PERM_MODIFIED) != 0)
+				if(victim_perms & PERM_MODIFIED)
 					pf_update_env_page(faulted_env, victimWSElement->virtual_address, ptr_frame);
 				unmap_frame(faulted_env->env_page_directory, victimWSElement->virtual_address);
 
-				//map frame to new page & read it into mem
-				map_frame(faulted_env->env_page_directory, ptr_frame, fault_va, PERM_USER|PERM_WRITEABLE);
-				int ret = pf_read_env_page(faulted_env,(void*)fault_va);
-				if(ret == E_PAGE_NOT_EXIST_IN_PF)
+				//map new frame to the page and read the page into memory
+				struct FrameInfo *ptr_new_frame = NULL;
+				allocate_frame(&ptr_new_frame);
+				map_frame(faulted_env->env_page_directory, ptr_new_frame, fault_va, PERM_USER|PERM_WRITEABLE);
+				int reti = pf_read_env_page(faulted_env,(void*)fault_va);
+				if(reti == E_PAGE_NOT_EXIST_IN_PF)
 				{
 					if (!((fault_va >= USER_HEAP_START && fault_va < USER_HEAP_MAX) ||
-						(fault_va >= USTACKBOTTOM && fault_va < USTACKTOP)))
+							(fault_va >= USTACKBOTTOM && fault_va < USTACKTOP)))
 						env_exit();
 				}
 
@@ -420,10 +450,9 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 				victimWSElement->virtual_address = ROUNDDOWN(fault_va, PAGE_SIZE);
 
 				//increment the last ws element ptr
-				//if last elem ptr = null & wslist is full, ptr points to first elem in wslist
+				//if last elem ptr = null: point it to first elem in wslist
 				faulted_env->page_last_WS_element = LIST_NEXT(victimWSElement);
-				uint32 newWSsize = LIST_SIZE(&(faulted_env->page_WS_list));
-				if (faulted_env->page_last_WS_element == NULL && newWSsize == faulted_env->page_WS_max_size)
+				if (faulted_env->page_last_WS_element == NULL)
 					faulted_env->page_last_WS_element = LIST_FIRST(&(faulted_env->page_WS_list));
 			}
 			else if (isPageReplacmentAlgorithmLRU(PG_REP_LRU_TIME_APPROX))
