@@ -289,20 +289,7 @@ void sys_env_set_priority(int32 envID, int priority)
 {
 	//TODO: [PROJECT'25.IM#4] CPU SCHEDULING - #1 System Calls - Add suitable code here
 	//Your code is here
-	struct Env *env ;
-	if(envid2env(envID,&env)!=NULL){
-		if(env->env_status == ENV_READY || env->env_status == ENV_RUNNING){
-			if(priority >=  PRIORITY_LOW  && priority <= PRIORITY_HIGH ){
-			env_set_priority(envID, priority);
-			}
-			else{
-				return;
-			}
-		}else{
-			return ;
-		}
-	}
-	// check priority
+	syscall(SYS_env_set_priority, envID, priority, 0, 0, 0);
 	//Comment the following line
 	//panic("sys_env_set_priority() is not implemented yet...!!");
 }

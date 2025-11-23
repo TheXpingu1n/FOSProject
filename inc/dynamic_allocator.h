@@ -11,6 +11,8 @@
 #define DYN_ALLOC_MAX_SIZE (32<<20) 					//32 MB
 #define DYN_ALLOC_MIN_BLOCK_SIZE (1<<LOG2_MIN_SIZE)		//8 BYTE
 #define DYN_ALLOC_MAX_BLOCK_SIZE (1<<LOG2_MAX_SIZE) 	//2 KB
+struct Channel blocked_if_no_space;
+struct sleeplock dyn_lk;
 
 //[2] Data Structures
 struct BlockElement

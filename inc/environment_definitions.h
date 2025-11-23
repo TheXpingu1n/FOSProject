@@ -114,6 +114,7 @@ struct Env {
 	int32 env_parent_id;			// env_id of this env's parent
 	unsigned env_status;			// Status of the environment
 	int priority;					// Current priority
+	int clock_ticks;
 	char prog_name[PROGNAMELEN];	// Program name (to print it via USER.cprintf in multitasking)
 	void* channel;					// Address of the channel that it's blocked (sleep) on it
 

@@ -10,6 +10,8 @@
 #include <kern/cmd/command_prompt.h>
 #include <kern/cpu/cpu.h>
 #include <kern/cpu/picirq.h>
+#include <kern/conc/kspinlock.h>
+
 
 
 uint32 isSchedMethodRR(){return (scheduler_method == SCH_RR);}
@@ -225,8 +227,35 @@ void sched_init_PRIRR(uint8 numOfPriorities, uint8 quantum, uint32 starvThresh)
 	{
 		//TODO: [PROJECT'25.IM#4] CPU SCHEDULING - #2 sched_init_PRIRR
 		//Your code is here
+		if ( numOfPriorities > 0  ){
+			ProcessQueues.env_ready_queues = (struct Env_Queue*) kmalloc(numOfPriorities * sizeof(struct Env_Queue));
+			if (ProcessQueues.env_ready_queues){
+			num_of_ready_queues = numOfPriorities ;
+			acquire_kspinlock(&ProcessQueues.qlock);
+			for (int i = 0 ; i < numOfPriorities ; ++i) {
+				  init_queue(&ProcessQueues.env_ready_queues[i]);
+			}
+
+			release_kspinlock(&ProcessQueues.qlock);
+			}
+		}
+
+		if( quantum > 0 && num_of_ready_queues > 0){
+			quantums = (uint8*) kmalloc(numOfPriorities * sizeof(uint8));
+			 if(quantums != NULL){
+			for (int i = 0; i < numOfPriorities; i++) {
+					quantums[i] = quantum;
+			}
+
+		  }
+			kclock_set_quantum(quantums[num_of_ready_queues - 1]);
+		}
+
+		if( starvThresh > 0 ){
+			sched_set_starv_thresh(starvThresh);
+		}
 		//Comment the following line
-		panic("sched_init_PRIRR() is not implemented yet...!!");
+		//panic("sched_init_PRIRR() is not implemented yet...!!");
 
 
 
@@ -313,8 +342,33 @@ struct Env* fos_scheduler_PRIRR()
 	/****************************************************************************************/
 	//TODO: [PROJECT'25.IM#4] CPU SCHEDULING - #3 fos_scheduler_PRIRR
 	//Your code is here
+
+	struct Env *env = get_cpu_proc() ;
+	struct Env *next = NULL ;
+	if( env != NULL ){
+			env -> env_status = ENV_READY;
+            env -> clock_ticks = 0;
+            enqueue(&ProcessQueues.env_ready_queues[env->priority], env);
+	}
+	for(int i = 0; i < num_of_ready_queues; i++){
+		if(queue_size(&(ProcessQueues.env_ready_queues[i])) > 0){
+			next = dequeue(&(ProcessQueues.env_ready_queues[i]));
+			if(next != NULL){
+			next -> env_status = ENV_RUNNING ;
+            next -> clock_ticks = 0;
+            if(i >= 0 && i < num_of_ready_queues){
+			kclock_set_quantum(quantums[i]);
+            }
+			break ;
+			}
+		}
+	}
+
+
+	return next ;
 	//Comment the following line
-	panic("fos_scheduler_PRIRR() is not implemented yet...!!");
+
+	//panic("fos_scheduler_PRIRR() is not implemented yet...!!");
 }
 
 //========================================
@@ -327,8 +381,32 @@ void clock_interrupt_handler(struct Trapframe* tf)
 	{
 		//TODO: [PROJECT'25.IM#4] CPU SCHEDULING - #4 clock_interrupt_handler
 		//Your code is here
+		acquire_kspinlock(&ProcessQueues.qlock);
+
+		struct Env *cur ;
+		for(int i = num_of_ready_queues-1 ; i >= 0 ; --i){
+
+			LIST_FOREACH_SAFE(cur, &ProcessQueues.env_ready_queues[i],  Env)
+			{
+				cur->clock_ticks++;
+				if(cur->clock_ticks >= ProcessQueues.starvation_thresh_hold){
+					if (i < num_of_ready_queues - 1) {
+
+					LIST_REMOVE(&ProcessQueues.env_ready_queues[i], cur);
+					cur->clock_ticks = 0;
+					cur->priority = i - 1;
+					enqueue(&ProcessQueues.env_ready_queues[cur->priority], cur);
+
+					}
+				}
+
+			}
+
+		}
+
+		release_kspinlock(&ProcessQueues.qlock);
 		//Comment the following line
-		panic("clock_interrupt_handler() is not implemented yet...!!");
+		//panic("clock_interrupt_handler() is not implemented yet...!!");
 
 
 
