@@ -10,10 +10,11 @@
 #include <kern/cmd/command_prompt.h>
 #include <kern/cpu/cpu.h>
 
+
 //void on_clock_update_WS_time_stamps();
 extern void cleanup_buffers(struct Env* e);
 //================
-
+uint32 starvation_threshold = 0;
 //=================================================================================//
 //============================== QUEUE FUNCTIONS ==================================//
 //=================================================================================//
@@ -712,5 +713,6 @@ void sched_set_starv_thresh(uint32 starvThresh)
 	//TODO: [PROJECT'25.IM#4] CPU SCHEDULING - #1 sched_set_starv_thresh
 	//Your code is here
 	//Comment the following line
-	panic("sched_set_starv_thresh() is not implemented yet...!!");
+	starvation_threshold = starvThresh ;
+	//panic("sched_set_starv_thresh() is not implemented yet...!!");
 }
