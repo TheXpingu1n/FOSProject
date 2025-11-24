@@ -271,96 +271,79 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 		//Your code is here
 		//Comment the following line
 		//panic("page_fault_handler().REPLACEMENT is not implemented yet...!!");
-		cprintf("\n====ENTERING OPTIMAL ALGORITHM====\n");
-		cprintf("Initial WS BEFORE handling:\n");
-		env_page_ws_print(faulted_env);
-
-		cprintf("Active WS BEFORE:\n");
-		for (int i = 0; i < faulted_env->opt_activeWS_max_size; i++)
+		if (LIST_EMPTY(&(faulted_env->ActiveList)))
 		{
-			if (faulted_env->opt_activeWS[i])
-			{
-				cprintf("VA at index %d = %x\n", i, faulted_env->opt_activeWS[i]);
-			}
-			else
-			{
-				cprintf("EMPTY LOCATION");
-			}
-		}
-		//keep track of active WS
-		if (!faulted_env->opt_is_activeWS_initialized)
-		{
-			cprintf("Keeping track of active WS in an array\n");
-			faulted_env->opt_activeWS = (uint32*)kmalloc(faulted_env->page_WS_max_size * sizeof(uint32));
-			faulted_env->opt_activeWS_size = 0;
+			struct WorkingSetElement* wse;
 			struct WorkingSetElement* ws_iter;
-			uint32 initialWS_size = LIST_SIZE(&(faulted_env->page_WS_list));
 			LIST_FOREACH_SAFE(ws_iter, &(faulted_env->page_WS_list), WorkingSetElement)
 			{
-				if (ws_iter != NULL)
-				{
-					faulted_env->opt_activeWS[faulted_env->opt_activeWS_size] = ws_iter->virtual_address;
-					faulted_env->opt_activeWS_size++;
-				}
+				wse = env_page_ws_list_create_element(faulted_env, ws_iter->virtual_address);
+				LIST_INSERT_TAIL(&(faulted_env->ActiveList), wse);
 			}
-			faulted_env->opt_is_activeWS_initialized = 1;
 		}
 
-		cprintf("Checking if page in memory or not\n");
 		//If page not in mem: read it
 		//else: set its present bit
-		int ret = pf_read_env_page(faulted_env, (void*) fault_va);
-		if (ret == E_PAGE_NOT_EXIST_IN_PF)
+		uint32* ptr_page_table;
+		struct FrameInfo *ptr_frame = get_frame_info(faulted_env->env_page_directory, fault_va, &ptr_page_table);
+		if (ptr_frame == NULL)
+		{
+			struct FrameInfo *frame=NULL;
+			allocate_frame(&frame);
+			map_frame(faulted_env->env_page_directory, frame, fault_va, PERM_USER|PERM_WRITEABLE);
+			int ret = pf_read_env_page(faulted_env, (void*) fault_va);
+			if(ret == E_PAGE_NOT_EXIST_IN_PF)
+			{
+				if (!((fault_va >= USER_HEAP_START && fault_va < USER_HEAP_MAX) ||
+					(fault_va >= USTACKBOTTOM && fault_va < USTACKTOP)))
+					env_exit();
+			}
+		}
+		else
+		{
 			pt_set_page_permissions(faulted_env->env_page_directory, fault_va, PERM_PRESENT, 0);
+		}
 
-		//If faulted page not in WS & active WS is full: reset present bits, delete all pages
+		//check if faulted page in active WS
 		bool is_in_activeWS = 0;
 		uint32 fault_va_rounded = ROUNDDOWN(fault_va, PAGE_SIZE);
-		for (int i = 0; i < faulted_env->opt_activeWS_size; i++)
+		struct WorkingSetElement* ws_iter;
+		LIST_FOREACH_SAFE(ws_iter, &(faulted_env->ActiveList), WorkingSetElement)
 		{
-			if (faulted_env->opt_activeWS[i] == fault_va_rounded)
+			if (ws_iter->virtual_address == fault_va_rounded)
 			{
 				is_in_activeWS = 1;
 				break;
 			}
 		}
+
+		//If faulted page not in WS & active WS is full: reset present bits, delete all pages
 		if (!is_in_activeWS)
 		{
-			cprintf("Page not in active WS\n");
-			if (faulted_env->opt_activeWS_size == faulted_env->page_WS_max_size)
-			{
-				for (int i = 0; i < faulted_env->opt_activeWS_size; i++)
-				{
-					pt_set_page_permissions(faulted_env->env_page_directory, faulted_env->opt_activeWS[i], 0, PERM_PRESENT);
-				}
-				faulted_env->opt_activeWS_size = 0;
-			}
-			//add page to active ws
-			faulted_env->opt_activeWS[faulted_env->opt_activeWS_size] = fault_va_rounded;
-			pt_set_page_permissions(faulted_env->env_page_directory, fault_va, PERM_PRESENT, 0);
-			faulted_env->opt_activeWS_size++;
+		    if (LIST_SIZE(&faulted_env->ActiveList) == faulted_env->page_WS_max_size)
+		    {
+		        struct WorkingSetElement* iter;
+		        LIST_FOREACH_SAFE(iter, &(faulted_env->ActiveList), WorkingSetElement)
+		        {
+		            pt_set_page_permissions(faulted_env->env_page_directory, iter->virtual_address, 0, PERM_PRESENT);
+		        }
+		        while (!LIST_EMPTY(&(faulted_env->ActiveList)))
+		        {
+		            iter = LIST_FIRST(&(faulted_env->ActiveList));
+		            LIST_REMOVE(&(faulted_env->ActiveList), iter);
+		            kfree(iter);
+		        }
+		    }
 		}
 
+		//add page to active ws
+		struct WorkingSetElement* wse = env_page_ws_list_create_element(faulted_env, fault_va);
+		LIST_INSERT_TAIL(&(faulted_env->ActiveList), wse);
+
 		//add page to ref stream list
-		cprintf("Adding page to ref stream list\n");
 		struct PageRefElement* page_ref = (struct PageRefElement*)kmalloc(sizeof(struct PageRefElement));
 		page_ref->virtual_address = fault_va_rounded;
 		LIST_INSERT_TAIL(&(faulted_env->referenceStreamList), page_ref);
-
-		cprintf("Initial WS AFTER fault is handled:\n");
-		env_page_ws_print(faulted_env);
-		cprintf("Active WS AFTER:\n");
-				for (int i = 0; i < faulted_env->opt_activeWS_max_size; i++)
-				{
-					if (faulted_env->opt_activeWS[i])
-					{
-						cprintf("VA at index %d = %x\n", i, faulted_env->opt_activeWS[i]);
-					}
-					else
-					{
-						cprintf("EMPTY LOCATION");
-					}
-				}
 	}
 	else
 	{

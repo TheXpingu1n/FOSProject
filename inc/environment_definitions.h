@@ -149,12 +149,6 @@ struct Env {
 	uint32 *prepagedVAs;							//Initial virtual addresses after fetching the process into RAM
 	uint32 numOfPrepagedVAs;						//Number of prepaged VAs
 
-	//OPTIMAL algorithm variables
-	uint32 opt_activeWS_max_size;
-	uint32* opt_activeWS;
-	uint32 opt_activeWS_size;
-	bool opt_is_activeWS_initialized;
-
 #else
 	struct WorkingSetElement ptr_pageWorkingSet[__PWS_MAX_SIZE];
 	//uint32 page_last_WS_index;
