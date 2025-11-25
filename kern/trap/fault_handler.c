@@ -265,26 +265,16 @@ int get_optimal_num_faults(struct WS_List *initWorkingSet, int maxWSSize, struct
 	int faults = 0;
 
 	//copy init ws into active ws
-//	struct WorkingSetElement* ws_iter = LIST_FIRST(&(initWorkingSet));
-//	while (ws_iter != NULL)
-//	{
-//		activeWS[activeWS_size] = ws_iter->virtual_address;
-//		activeWS_size++;
-//		ws_iter = LIST_NEXT(ws_iter);
-//	}
-
 	struct WorkingSetElement* iter;
 	LIST_FOREACH_SAFE(iter, initWorkingSet, WorkingSetElement)
 	{
 		activeWS[activeWS_size] = iter->virtual_address;
 		activeWS_size++;
-		//cprintf("virtaddr = %x\n", iter->virtual_address);
 	}
 
 	struct PageRefElement* pr_iter;
 	LIST_FOREACH(pr_iter, pageReferences)
 	{
-		//cprintf("Reference at va = %x\n", pr_iter->virtual_address);
 		//is page in active WS?
 		bool in_activeWS = 0;
 		for (int i = 0; i < activeWS_size; i++)
@@ -296,47 +286,48 @@ int get_optimal_num_faults(struct WS_List *initWorkingSet, int maxWSSize, struct
 			}
 		}
 
-		//if page not in active ws &
-		//1. active ws full: victim = page with longest time for next ref
-		//2. active ws not full: just insert
+		//if page not in active ws: fault
+		//active ws full: victim = page with longest time for next ref
+		//not full: just insert
 		if (in_activeWS == 0)
 		{
 			faults++;
 			if (activeWS_size == maxWSSize)
 			{
-				//replace
-				cprintf("Should replace. implemented later!\n");
-//				int victim_index = -1;
-//				int longest_next_ref = -1;
-//
-//				for (int i = 0; i < activeWS_size; i++)
-//				{
-//					struct PageRefElement* sec_iter = LIST_NEXT(iter);
-//					int position = 0;
-//					int next_position = -1;
-//					while (sec_iter != NULL)
-//					{
-//						if (sec_iter->virtual_address == activeWS[i])
-//						{
-//							next_position = position;
-//							break;
-//						}
-//						sec_iter = LIST_NEXT(sec_iter);
-//						position++;
-//					}
-//					if (next_position == -1)
-//					{
-//						victim_index = i;
-//						break;
-//					}
-//					else if (next_position > longest_next_ref)
-//					{
-//						longest_next_ref = next_position;
-//						victim_index = i;
-//					}
-//				}
-//
-//				activeWS[victim_index] = iter->virtual_address;
+				int victim_index = -1;
+				int longest_next_ref = -1;
+
+				for (int i = 0; i < activeWS_size; i++)
+				{
+					int position = 0;
+					int refs_before_next_one = -1;
+
+					struct PageRefElement* scnd_iter = LIST_NEXT(pr_iter);
+					while (scnd_iter != NULL)
+					{
+						if (scnd_iter->virtual_address == activeWS[i])
+						{
+							refs_before_next_one = position;
+							break;
+						}
+						position++;
+						scnd_iter = LIST_NEXT(scnd_iter);
+					}
+
+					//-1: will not be referenced again
+					if (refs_before_next_one == -1)
+					{
+						victim_index = i;
+						break;
+					}
+					else if (refs_before_next_one > longest_next_ref)
+					{
+						victim_index = i;
+						longest_next_ref = refs_before_next_one;
+					}
+				}
+
+				activeWS[victim_index] = pr_iter->virtual_address;
 			}
 			else
 			{
@@ -346,71 +337,7 @@ int get_optimal_num_faults(struct WS_List *initWorkingSet, int maxWSSize, struct
 		}
 	}
 
-//	struct PageRefElement* iter;
-//	LIST_FOREACH_SAFE(iter, &(pageReferences), PageRefElement)
-//	{
-//
-//		cprintf("Page Reference VA = %x\n", iter->virtual_address);
-//		//is page in active WS?
-//		bool in_activeWS = 0;
-//		for (int i = 0; i < activeWS_size; i++)
-//		{
-//			if (iter->virtual_address == activeWS[i])
-//			{
-//				in_activeWS = 1;
-//				break;
-//			}
-//		}
-//
-//		//if page not in active ws &
-//		//1. active ws full: replace page with longest time for next ref
-//		//2. active ws not full: just insert
-//		if (in_activeWS == 0)
-//		{
-//			faults++;
-//			if (activeWS_size == maxWSSize)
-//			{
-//				//Replace the page with farthest next reference
-//				int victim_index = -1;
-//				int longest_next_ref = -1;
-//
-//				for (int i = 0; i < activeWS_size; i++)
-//				{
-//					struct PageRefElement* sec_iter = LIST_NEXT(iter);
-//					int position = 0;
-//					int next_position = -1;
-//					while (sec_iter != NULL)
-//					{
-//						if (sec_iter->virtual_address == activeWS[i])
-//						{
-//							next_position = position;
-//							break;
-//						}
-//						sec_iter = LIST_NEXT(sec_iter);
-//						position++;
-//					}
-//					if (next_position == -1)
-//					{
-//						victim_index = i;
-//						break;
-//					}
-//					else if (next_position > longest_next_ref)
-//					{
-//						longest_next_ref = next_position;
-//						victim_index = i;
-//					}
-//				}
-//
-//				activeWS[victim_index] = iter->virtual_address;
-//			}
-//			else
-//			{
-//				activeWS[activeWS_size] = iter->virtual_address;
-//				activeWS_size++;
-//			}
-//		}
-//	}
-
+	kfree(activeWS);
 	return faults;
 }
 
