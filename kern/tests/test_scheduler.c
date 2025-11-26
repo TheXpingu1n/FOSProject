@@ -164,7 +164,6 @@ void test_bsd_nice_1()
 			for (; i < numOfExitEnvs; env = LIST_PREV(env))
 				//LIST_FOREACH_R(env, &env_exit_queue)
 			{
-				cprintf("%s - id=%d, priority=%d, nice=%d\n", env->prog_name, env->env_id, env->priority, env->nice);
 				if (prog_orders[i][0] != env->env_id)
 					panic("The programs' order of finishing is not correct\n");
 				i++;

@@ -1,0 +1,25 @@
+Type 'help' for a list of commands.
+FOS> run tm1 3000
+
+Environment Id= 2048
+
+[ENV_START] tm1 - 2048
+
+1 Create some allocations
+
+     1.1 Create some areas in PAGE allocators
+
+     1.2 Insufficient Space
+
+2. Check Page Allocator BREAK [10%]
+
+3. Check Content [20%]
+
+Test malloc (1) [PAGE ALLOCATOR] completed. Eval = 100
+[tm1 2048] **************************************
+[tm1 2048] Num of PAGE faults = 24, modif = 0
+[tm1 2048] # PAGE IN (from disk) = 0, # PAGE OUT (on disk) = 0, # NEW PAGE ADDED
+ (on disk) = 0
+[tm1 2048] Num of clocks = 66
+[tm1 2048] **************************************
+FOS> ß

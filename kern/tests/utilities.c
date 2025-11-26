@@ -460,11 +460,14 @@ void sys_utilities(char* utilityName, int value)
 		int numOfRefs = strtol(tokens[1], NULL, 10);
 		assert(numOfRefs < MAX_REF_CNT);
 		struct Env* env = get_cpu_proc() ;
+
 		if (numOfRefs != LIST_SIZE(&(env->referenceStreamList)))
 		{
+
 			cprintf("num of references MISMATCHED! Expected = %d, Actual = %d\n", numOfRefs, LIST_SIZE(&(env->referenceStreamList)));
 			*correct = 0;
 			return;
+
 		}
 
 		uint32 *expectedRefStream = (uint32 *)strtol(tokens[2], NULL, 10);
@@ -481,6 +484,7 @@ void sys_utilities(char* utilityName, int value)
 			}
 			curRef = LIST_NEXT(curRef);
 		}
+
 	}
 	else if (strcmp(utilityName, "__InvPage__") == 0)
 	{

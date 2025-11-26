@@ -7,7 +7,6 @@
 #include <inc/assert.h>
 #include <inc/string.h>
 #include "../inc/dynamic_allocator.h"
-
 //==================================================================================//
 //============================== GIVEN FUNCTIONS ===================================//
 //==================================================================================//
@@ -286,6 +285,28 @@ void *realloc_block(void* va, uint32 new_size)
 {
 	//TODO: [PROJECT'25.BONUS#2] KERNEL REALLOC - realloc_block
 	//Your code is here
+	if (va==NULL){
+		return alloc_block(new_size);
+	}
+
+	if(new_size==0){
+		free_block(va);
+		return NULL;
+	}
+	uint32 old_size=get_block_size(va);
+	if(old_size==0)
+			return NULL;
+	if(new_size==old_size)
+		return va;
+	void* new_ptr=alloc_block(new_size);
+	if(!new_ptr)return NULL;
+	uint32 copy;
+	if(old_size<new_size)
+		copy=old_size;
+	else copy=new_size;
+	memcpy(new_ptr,va,copy);
+	free_block(va);
+	return new_ptr;
 	//Comment the following line
-	panic("realloc_block() Not implemented yet");
+	//panic("realloc_block() Not implemented yet");
 }

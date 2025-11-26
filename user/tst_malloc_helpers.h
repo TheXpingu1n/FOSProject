@@ -51,7 +51,6 @@ bool allocSpaceInPageAlloc(int index, uint32 size, bool writeData, uint32 expect
 	{correct = 0; cprintf_colored(TEXT_TESTERR_CLR,"1 Wrong allocation in alloc#%d: unexpected number of pages that are allocated in memory! Expected = [%d, %d], Actual = %d\n", index, expectedNumOfFrames, expectedNumOfFrames+2, actualNumOfFrames);}
 	if ((sys_pf_calculate_allocated_pages() - usedDiskPages) != 0)
 	{ correct = 0; cprintf_colored(TEXT_TESTERR_CLR,"2 in alloc#%d: Page file is changed while it's not expected to. (pages are wrongly allocated/de-allocated in PageFile)\n", index); }
-
 	lastIndices[index] = (size)/sizeof(char) - 1;
 	if (writeData)
 	{
@@ -60,18 +59,15 @@ bool allocSpaceInPageAlloc(int index, uint32 size, bool writeData, uint32 expect
 		byteArr = (char *) ptr_allocations[index];
 		byteArr[0] = maxByte ;
 		byteArr[lastIndices[index]] = maxByte ;
-
 		//Check allocation in RAM & Page File
 		expectedNumOfFrames = 1; /*table already created in malloc due to marking the allocated pages*/ ;
 		if(size > PAGE_SIZE)
 			expectedNumOfFrames++ ;
-
 		actualNumOfFrames = (freeFrames - sys_calculate_free_frames()) ;
 		if (!inRange(actualNumOfFrames, expectedNumOfFrames, expectedNumOfFrames + 2 /*Block Alloc: max of 1 page & 1 table*/))
 		{ correct = 0; cprintf_colored(TEXT_TESTERR_CLR,"3 Wrong fault handler in alloc#%d: pages are not loaded successfully into memory/WS. Expected diff in frames at least = %d, actual = %d\n", index, expectedNumOfFrames, actualNumOfFrames);}
 		if ((sys_pf_calculate_allocated_pages() - usedDiskPages) != 0)
 		{ correct = 0; correct = 0; cprintf_colored(TEXT_TESTERR_CLR,"4 in alloc#%d: Page file is changed while it's not expected to. (pages are wrongly allocated/de-allocated in PageFile)\n", index); }
-
 		//Check WS
 		uint32 expectedVAs[2] = { ROUNDDOWN((uint32)(&(byteArr[0])), PAGE_SIZE), ROUNDDOWN((uint32)(&(byteArr[lastIndices[index]])), PAGE_SIZE)} ;
 		if (sys_check_WS_list(expectedVAs, expectedNumOfFrames, 0, 2) != 1)
@@ -101,7 +97,7 @@ bool freeSpaceInPageAlloc(int index, bool isDataWritten)
 	if ((usedDiskPages - sys_pf_calculate_allocated_pages()) != 0)
 	{ correct = 0; cprintf_colored(TEXT_TESTERR_CLR,"1 Wrong free in alloc#%d: Extra or less pages are removed from PageFile\n", index);}
 	if ((sys_calculate_free_frames() - freeFrames) != expectedNumOfFrames)
-	{ correct = 0; cprintf_colored(TEXT_TESTERR_CLR,"2 Wrong free in alloc#%d: WS pages in memory and/or page tables are not freed correctly\n", index);}
+	{ correct = 0; cprintf_colored(TEXT_TESTERR_CLR,"2 Wrong free in alloc#%d: WS pages in memory and/or page tables are not freed correctly and page number should = %u\n", index,expectedNumOfFrames);}
 
 	if (isDataWritten)
 	{
@@ -148,7 +144,7 @@ int initial_page_allocations()
 		if ((uint32) ptr_allocations[allocIndex] != (expectedVA)) { correct = 0; cprintf_colored(TEXT_TESTERR_CLR,"%~%d.3 Wrong start address for the allocated space... Expected = %x, Actual = %x\n", allocIndex, expectedVA, ptr_allocations[allocIndex]); }
 		if (correct) eval += 10;
 		correct = 1;
-//		cprintf("%~allocation#%d with size %x is DONE\n", allocIndex, size);
+	//cprintf("%~allocation#%d with size %x is DONE\n", allocIndex, size);
 
 		//3 MB
 		allocIndex = 1;
