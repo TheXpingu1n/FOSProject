@@ -165,10 +165,8 @@ static FreeArea* Free_Area_Item(void)
 	FArr[idx].prev=NULL;
 	FArr[idx].next_size=NULL;
 	FArr[idx].address_in=0;
-	//cprintf_colored(TEXT_cyan,"\n found idx to allocate FArr[%p] = %p and i= %d \n",&FArr[i],FArr[i],i);
 	return &FArr[idx];
 
-	//cprintf_colored(TEXT_cyan,"\n not find and will return NULL = %p \n",FreeList)
 }
 
 static void Free_Alloc_Area_item(AllocArea *item){
@@ -240,9 +238,9 @@ static void* Rotate_Yamen(void *node,bool b){
 	if(b==0){
 		SizeNode*y=(SizeNode*)node;
 		SizeNode *x = y->left;
-		SizeNode *T2 = x->right;
+		SizeNode *temp = x->right;
 		x->right = y;
-		y->left = T2;
+		y->left = temp;
 		Update_Level((void*)y,b);
 		Update_Level((void*)x,b);
 		return (void*)x;
@@ -250,9 +248,9 @@ static void* Rotate_Yamen(void *node,bool b){
 	else{
 		AddressNode*y=(AddressNode*)node;
 		AddressNode *x = y->left;
-		AddressNode *T2 = x->right;
+		AddressNode *temp = x->right;
 		x->right = y;
-		y->left = T2;
+		y->left = temp;
 		Update_Level((void*)y,b);
 		Update_Level((void*)x,b);
 		return (void*)x;
@@ -262,9 +260,9 @@ static void* Rotate_Yasar(void *node,bool b){
 	if(b==0){
 		SizeNode*x=(SizeNode*)node;
 		SizeNode *y = x->right;
-		SizeNode *T2 = y->left;
+		SizeNode *temp = y->left;
 		y->left = x;
-		x->right = T2;
+		x->right = temp;
 		Update_Level((void*)x,b);
 		Update_Level((void*)y,b);
 		return (void*)y;
@@ -272,9 +270,9 @@ static void* Rotate_Yasar(void *node,bool b){
 	else{
 		AddressNode*x=(AddressNode*)node;
 		AddressNode *y = x->right;
-		AddressNode *T2 = y->left;
+		AddressNode *temp = y->left;
 		y->left = x;
-		x->right = T2;
+		x->right = temp;
 		Update_Level((void*)x,b);
 		Update_Level((void*)y,b);
 		return (void*)y;
@@ -285,13 +283,13 @@ static void* AVL(void *node,bool b){
 		SizeNode*n=(SizeNode*)node;
 		if(!n) return NULL;
 		Update_Level(node,b);
-		int bf = Node_Level((void*)n->left,b) - Node_Level((void*)n->right,b);
-		if (bf > 1){
+		int diff = Node_Level((void*)n->left,b) - Node_Level((void*)n->right,b);
+		if (diff > 1){
 			if (Node_Level((void*)n->left->left,b) < Node_Level((void*)n->left->right,b))
 				n->left = (SizeNode*)Rotate_Yasar((void*)n->left,b);
 			return Rotate_Yamen((void*)n,b);
 		}
-		if (bf < -1){
+		if (diff < -1){
 			if (Node_Level((void*)n->right->right,b) < Node_Level((void*)n->right->left,b))
 				n->right = (SizeNode*)Rotate_Yamen((void*)n->right,b);
 			return Rotate_Yasar((void*)n,b);
@@ -303,13 +301,13 @@ static void* AVL(void *node,bool b){
 		AddressNode*n=(AddressNode*)node;
 		if(!n) return NULL;
 		Update_Level(node,b);
-		int bf = Node_Level((void*)n->left,b) - Node_Level((void*)n->right,b);
-		if (bf > 1){
+		int diff = Node_Level((void*)n->left,b) - Node_Level((void*)n->right,b);
+		if (diff > 1){
 			if (Node_Level((void*)n->left->left,b) < Node_Level((void*)n->left->right,b))
 				n->left =(AddressNode*) Rotate_Yasar((void*)n->left,b);
 				return Rotate_Yamen((void*)n,b);
 			}
-			if (bf < -1){
+			if (diff < -1){
 				if (Node_Level((void*)n->right->right,b) < Node_Level((void*)n->right->left,b))
 					n->right = (AddressNode*)Rotate_Yamen((void*)n->right,b);
 					return Rotate_Yasar((void*)n,b);
@@ -376,16 +374,19 @@ static void* Remove_Node(void *root, uint32 key,bool b){
     else if (key > r->size) r->right =(SizeNode*) Remove_Node((void*)r->right, key,b);
     else {
         if (!r->left || !r->right){
-            SizeNode *tmp = r->left ? r->left : r->right;
-
+        	SizeNode*temp;
+        	if(r->left)
+        		temp=r->left;
+        	else temp=r->right;
             Free_Node((void*)r,b);
-            return (void*)tmp;
+            return (void*)temp;
         } else {
-            SizeNode *succ = r->right;
-            while (succ->left) succ = succ->left;
-            r->size = succ->size;
-            r->area = succ->area;
-            r->right = (SizeNode*)Remove_Node((void*)r->right, succ->size,b);
+            SizeNode *temp = r->right;
+            while (temp->left)
+            	temp = temp->left;
+            r->size = temp->size;
+            r->area = temp->area;
+            r->right = (SizeNode*)Remove_Node((void*)r->right, temp->size,b);
         }
     }
     return AVL((void*)r,b);
@@ -393,19 +394,25 @@ static void* Remove_Node(void *root, uint32 key,bool b){
 	else{
 		AddressNode* r=(AddressNode*)root;
 		if(!r) return NULL;
-		if (key < r->address) r->left = (AddressNode*)Remove_Node((void*)r->left, key,b);
-		else if (key > r->address) r->right = (AddressNode*)Remove_Node((void*)r->right, key,b);
+		if (key < r->address)
+			r->left = (AddressNode*)Remove_Node((void*)r->left, key,b);
+		else if (key > r->address)
+			r->right = (AddressNode*)Remove_Node((void*)r->right, key,b);
 		else {
 			if(!r->left || !r->right){
-				AddressNode *tmp = r->left ? r->left : r->right;
+				AddressNode*temp;
+				if(r->left)
+					temp=r->left;
+				else temp=r->right;
 				Free_Node((void*)r,b);
-				return(void*) tmp;
+				return(void*) temp;
 			} else {
-				AddressNode *succ = r->right;
-				while(succ->left) succ = succ->left;
-				r->address = succ->address;
-				r->area = succ->area;
-				r->right = (AddressNode*)Remove_Node((void*)r->right, succ->address,b);
+				AddressNode *temp = r->right;
+				while(temp->left)
+					temp = temp->left;
+				r->address = temp->address;
+				r->area = temp->area;
+				r->right = (AddressNode*)Remove_Node((void*)r->right, temp->address,b);
 			}
 		}
 		return AVL((void*)r,b);
@@ -414,7 +421,6 @@ static void* Remove_Node(void *root, uint32 key,bool b){
 
 static SizeNode* size_node_create(uint32 size, FreeArea *Area){
     SizeNode *n = (SizeNode*)Alloc_Node(0);
-    if (!n) panic("size_node_create kmalloc failed");
     n->size = size;
     n->area = Area;
     n->left = n->right = NULL;
@@ -424,27 +430,26 @@ static SizeNode* size_node_create(uint32 size, FreeArea *Area){
 
 static void Tree_Insert_Area(FreeArea *Area,bool b){
 	if(b==0){
-		if(!Area) return;
-		if (Area->size_in) return;
+		if(!Area)
+			return;
+		if (Area->size_in)
+			return;
 		SizeNode *n = (SizeNode*)Find_Node((void*)SizeRoot, Area->size,b);
-    if (n){
-        /* push block into SizeNode->blocks FreeList */
-        Area->next_size = n->area;
-        n->area = Area;
-        Area->size_in = 1;
-        return;
-    }
-    Area->next_size = NULL;
-    Area->size_in = 1;
-    SizeNode *newn = size_node_create(Area->size, Area);
-    SizeRoot =(SizeNode*) Insert_Node((void*)SizeRoot,(void*) newn,b);
+		if (n){
+			Area->next_size = n->area;
+			n->area = Area;
+			Area->size_in = 1;
+			return;
+    	}
+		Area->next_size = NULL;
+		Area->size_in = 1;
+		SizeNode *newn = size_node_create(Area->size, Area);
+		SizeRoot =(SizeNode*) Insert_Node((void*)SizeRoot,(void*) newn,b);
 	}
 	else{
-
 		if(!Area) return;
 		if (Area->address_in) return;
 		AddressNode *n = (AddressNode*)Alloc_Node(b);
-		if(!n) panic("addr SizeNode alloc failed");
 		n->address = Area->address;
 		n->area = Area;
 		n->left = n->right = NULL;
@@ -458,25 +463,28 @@ static void Tree_Insert_Area(FreeArea *Area,bool b){
 /* remove single FreeArea from tree (by pointer) */
 static void Tree_Remove_Area(FreeArea *Area,bool b){
 	if(b==0){
-    if (!Area || !Area->size_in) return;
-    SizeNode *n = (SizeNode*)Find_Node((void*)SizeRoot, Area->size,b);
-    if (!n) { Area->size_in = 0; Area->next_size = NULL; return; }
-
-    FreeArea *cur = n->area, *prev = NULL;
-    while (cur){
-        if (cur == Area){
-            if (prev) prev->next_size = cur->next_size;
-            else n->area = cur->next_size;
-            cur->next_size = NULL;
-            cur->size_in = 0;
-            break;
-        }
-        prev = cur;
-        cur = cur->next_size;
-    }
-    if (!n->area){
-        SizeRoot = (SizeNode*)Remove_Node((void*)SizeRoot, n->size,b);
-    }
+		if (!Area || !Area->size_in) return;
+		SizeNode *n = (SizeNode*)Find_Node((void*)SizeRoot, Area->size,b);
+		if (!n) {
+			Area->size_in = 0;
+			Area->next_size = NULL;
+			return;
+		}
+		FreeArea *cur = n->area, *prev = NULL;
+		while (cur){
+			if (cur == Area){
+				if (prev) prev->next_size = cur->next_size;
+				else n->area = cur->next_size;
+				cur->next_size = NULL;
+				cur->size_in = 0;
+				break;
+			}
+			prev = cur;
+			cur = cur->next_size;
+		}
+		if (!n->area){
+			SizeRoot = (SizeNode*)Remove_Node((void*)SizeRoot, n->size,b);
+		}
 	}
 	else{
 		if(!Area || !Area->address_in) return;
@@ -489,22 +497,26 @@ static void Tree_Remove_Area(FreeArea *Area,bool b){
 /* find exact-size block (returns first FreeArea* or NULL) */
 static FreeArea* Tree_Find_Exact(uint32 key,bool b){
 	if(b==0){
-    SizeNode *n = (SizeNode*)Find_Node((void*)SizeRoot, key,b);
-    if (!n) return NULL;
-    return n->area;
+		SizeNode *n = (SizeNode*)Find_Node((void*)SizeRoot, key,b);
+		if (!n)
+			return NULL;
+		return n->area;
 	}
 	else{
 		 AddressNode *n = (AddressNode*)Find_Node((void*)AddressRoot, key,b);
-		    if (!n) return NULL;
-		    return n->area;
+		 if (!n)
+			 return NULL;
+		 return n->area;
 	}
 }
 
-static FreeArea* Find_Worst_Size(uint32 req_size){
-    FreeArea *blk = Tree_Find_Exact(req_size,0);
+static FreeArea* Find_Worst_Size(uint32 requested){
+	if(requested==0)
+		return NULL;
+    FreeArea *blk = Tree_Find_Exact(requested,0);
     if (blk) return blk;
     SizeNode *maxn = Find_Max_Size(SizeRoot);
-    if (maxn && maxn->size >= req_size){
+    if (maxn && maxn->size >= requested){
         return maxn->area;
     }
     return NULL;
@@ -512,32 +524,35 @@ static FreeArea* Find_Worst_Size(uint32 req_size){
 
 
 static FreeArea* Tree_Find_Prev_Addr(uint32 address){
-	/* floor: largest key < address */
 	AddressNode *cur = AddressRoot;
-	AddressNode *cand = NULL;
+	AddressNode *end = NULL;
 	while(cur){
 		if (address <= cur->address)
 			cur = cur->left;
 		else {
-			cand = cur;
+			end = cur;
 			cur = cur->right;
 		}
 	}
-	return cand ? cand->area : NULL;
+	if(end!=NULL)
+		return end->area;
+	return NULL;
 }
 static FreeArea* Tree_Find_Next_Addr(uint32 address){
 	AddressNode *cur = AddressRoot;
-	AddressNode *cand = NULL;
+	AddressNode *end = NULL;
 	while(cur)
 	{
 		if (address >= cur->address)
 			cur = cur->right;
 		else {
-			cand = cur;
+			end = cur;
 			cur = cur->left;
 		}
 	}
-	return cand ? cand->area : NULL;
+	if(end!=NULL)
+		return end->area;
+	return NULL;
 }
 
 static FreeArea* find_freeblock_by_address(uint32 address) {
@@ -546,7 +561,6 @@ static FreeArea* find_freeblock_by_address(uint32 address) {
 
 static void Insert_Area(uint32 address,uint32 size)
  {
-	//cprintf_colored(TEXT_cyan,"\n inside insert block \n",FreeList);
 	if(size==0) return;
 	FreeArea *new_item=Free_Area_Item();
 	if(!new_item) return;
@@ -557,52 +571,78 @@ static void Insert_Area(uint32 address,uint32 size)
 	new_item->next_size=NULL;
 	new_item->prev=NULL;
 	new_item->size_in=0;
-	FreeArea *pred = Tree_Find_Prev_Addr(address);
-	FreeArea *succ = Tree_Find_Next_Addr(address);
-	if (!pred) {
-	/* insert at head */
-	new_item->next = FreeList;
-	if (FreeList) FreeList->prev = new_item;
-	FreeList = new_item;
-	if (!FreeTail) FreeTail = new_item;
-	} else {
-	new_item->next = pred->next;
-	new_item->prev = pred;
-	pred->next = new_item;
-	if (new_item->next) new_item->next->prev = new_item; else FreeTail = new_item;
+	FreeArea *prev = Tree_Find_Prev_Addr(address);
+	FreeArea *next = Tree_Find_Next_Addr(address);
+	if (!prev) {
+		new_item->next = FreeList;
+		if (FreeList)
+			FreeList->prev = new_item;
+		FreeList = new_item;
+		if (!FreeTail)
+			FreeTail = new_item;
 	}
-	if(!new_item->address_in) Tree_Insert_Area(new_item,1);
+	else {
+		new_item->next = prev->next;
+		new_item->prev = prev;
+		prev->next = new_item;
+		if (new_item->next)
+			new_item->next->prev = new_item;
+		else FreeTail = new_item;
+	}
+	if(!new_item->address_in)
+		Tree_Insert_Area(new_item,1);
+
+	//merge
 	FreeArea *left = new_item->prev;
 	FreeArea *right = new_item->next;
-	if (left && (left->address + left->size == new_item->address)) {
-	if (left->size_in) Tree_Remove_Area(left,0);
-	if (new_item->size_in) Tree_Remove_Area(new_item,0);
-	if (left->address_in) Tree_Remove_Area(left,1);
-	if (new_item->address_in) Tree_Remove_Area(new_item,1);
-	left->size += new_item->size;
-	left->next = new_item->next;
-	if (new_item->next) new_item->next->prev = left;
-	if (new_item == FreeTail) FreeTail = left;
-	Free_Free_Area_Item(new_item);
-	if(!left->size_in) Tree_Insert_Area(left,0);
-	if(!left->address_in) Tree_Insert_Area(left,1);
-	new_item = left;
+	if (left && (left->address + left->size == new_item->address))
+	{
+		if (left->size_in)
+			Tree_Remove_Area(left,0);
+		if (new_item->size_in)
+			Tree_Remove_Area(new_item,0);
+		if (left->address_in)
+			Tree_Remove_Area(left,1);
+		if (new_item->address_in)
+			Tree_Remove_Area(new_item,1);
+		left->size += new_item->size;
+		left->next = new_item->next;
+		if (new_item->next)
+			new_item->next->prev = left;
+		if (new_item == FreeTail)
+			FreeTail = left;
+		Free_Free_Area_Item(new_item);
+		if(!left->size_in)
+			Tree_Insert_Area(left,0);
+		if(!left->address_in)
+			Tree_Insert_Area(left,1);
+		new_item = left;
 	}
-	right = new_item->next; /* recompute since new_item may have been left */
-	if (right && (new_item->address + new_item->size == right->address)) {
-	if (new_item->size_in) Tree_Remove_Area(new_item,0);
-	if (right->size_in) Tree_Remove_Area(right,0);
-	if (new_item->address_in) Tree_Remove_Area(new_item,1);
-	if (right->address_in) Tree_Remove_Area(right,1);
-	new_item->size += right->size;
-	new_item->next = right->next;
-	if (right->next) right->next->prev = new_item;
-	if (right == FreeTail) FreeTail = new_item;
-	Free_Free_Area_Item(right);
-	if(!new_item->size_in) Tree_Insert_Area(new_item,0);
-	if(!new_item->address_in) Tree_Insert_Area(new_item,1);
+	right = new_item->next;
+	if (right && (new_item->address + new_item->size == right->address))
+	{
+		if (new_item->size_in)
+			Tree_Remove_Area(new_item,0);
+		if (right->size_in)
+			Tree_Remove_Area(right,0);
+		if (new_item->address_in)
+			Tree_Remove_Area(new_item,1);
+		if (right->address_in)
+			Tree_Remove_Area(right,1);
+		new_item->size += right->size;
+		new_item->next = right->next;
+		if (right->next)
+			right->next->prev = new_item;
+		if (right == FreeTail)
+			FreeTail = new_item;
+		Free_Free_Area_Item(right);
+		if(!new_item->size_in)
+			Tree_Insert_Area(new_item,0);
+		if(!new_item->address_in)
+			Tree_Insert_Area(new_item,1);
 	}
-	if (!new_item->size_in) Tree_Insert_Area(new_item,0);
+	if (!new_item->size_in)
+		Tree_Insert_Area(new_item,0);
 	return;
  }
 
@@ -646,45 +686,13 @@ static uint32 Remove_Alloc_List(uint32 address)
     }
     return 0;
 }
-static AllocArea* find_alloc_record_by_address(uint32 address) {
-    AllocArea *cur = AllocList;
-    while (cur) {
-        if (cur->address == address) return cur;
-        cur = cur->next;
-    }
-    return NULL;
-}
-static FreeArea *Custom_Fit(uint32 Requested_Size, FreeArea **Previos_Pointer) {
-    if (Requested_Size == 0) {
-        if (Previos_Pointer) *Previos_Pointer = NULL;
-        return NULL;
-    }
-    FreeArea *blk = Tree_Find_Exact(Requested_Size,0);
-    if (blk) {
-        if (Previos_Pointer) *Previos_Pointer = blk->prev;
-        return blk;
-    }
-    SizeNode *maxn = Find_Max_Size(SizeRoot);
-    if (maxn && maxn->size >= Requested_Size) {
-        FreeArea *candidate = maxn->area;
-        if (Previos_Pointer) *Previos_Pointer = candidate->prev;
-        return candidate;
-    }
-    if (Previos_Pointer) *Previos_Pointer = NULL;
-    return NULL;
-}
 
 static int Heap_Up_user(uint32 bytes) {
     if (bytes == 0) return -1;
     uint32 Start = uheapPageAllocBreak;
     uint32 End;
-    /* USER_HEAP_MAX should be defined in your headers */
     if (USER_HEAP_MAX - Start < bytes) return -1;
     End = Start + bytes;
-
-    /* Ask kernel to reserve that VA range. We pass Start as hint. Kernel should mark PTEs with PERM_UHPAGE
-       (do NOT actually allocate frames here). sys_allocate_user_mem returns 0 on success, <0 on failure. */
-
     Insert_Area(Start, bytes);
     uheapPageAllocBreak = End;
     return bytes;
@@ -762,33 +770,42 @@ void* malloc(uint32 size)
 	}
 	uint32 rounded=ROUNDUP(size,PAGE_SIZE);
 	FreeArea *previos=NULL;
-	FreeArea *block=Custom_Fit(rounded,&previos);
+	FreeArea *block=Find_Worst_Size(rounded);
 	if(!block){
 		int allocated=Heap_Up_user(rounded);
 		if(allocated<0)
 			return NULL;
-		block=Custom_Fit(rounded,&previos);
+		block=Find_Worst_Size(rounded);
 		if(!block)
 			return NULL;
 	}
+	previos=block->prev;
 	uint32 address=block->address;
 	uint32 sizeleft=block->size-rounded;
 	if(sizeleft>0){
 		Tree_Remove_Area(block,0);
-		if(block->address_in) Tree_Remove_Area(block,1);
+		if(block->address_in)
+			Tree_Remove_Area(block,1);
 		block->address+=rounded;
 		block->size=sizeleft;
 		Tree_Insert_Area(block,0);
-		if(!block->address_in) Tree_Insert_Area(block,1);
+		if(!block->address_in)
+			Tree_Insert_Area(block,1);
 	}
 	else{
 		Tree_Remove_Area(block,0);
-		if(block->address_in) Tree_Remove_Area(block,1);
-		if(block==FreeTail)FreeTail=previos;
-		if(previos)previos->next=block->next;
-		else FreeList=block->next;
-		if(block->next)block->next->prev=previos;
-		if(!FreeList)FreeTail=NULL;
+		if(block->address_in)
+			Tree_Remove_Area(block,1);
+		if(block==FreeTail)
+			FreeTail=previos;
+		if(previos)
+			previos->next=block->next;
+		else
+			FreeList=block->next;
+		if(block->next)
+			block->next->prev=previos;
+		if(!FreeList)
+			FreeTail=NULL;
 		Free_Free_Area_Item(block);
 	}
 	sys_allocate_user_mem(address,rounded);
@@ -798,14 +815,15 @@ void* malloc(uint32 size)
 }
 
 static void Heap_Down_user() {
-    if (!FreeList) return;
-    /* We assume that pages are already released via sys_free_user_mem in free(), so here
-       we only adjust uheapPageAllocBreak and remove free-block metadata at FreeTail. */
-    while (FreeTail && (FreeTail->address + FreeTail->size == uheapPageAllocBreak)) {
+    if (!FreeList)
+    	return;
+    while (FreeTail && (FreeTail->address + FreeTail->size == uheapPageAllocBreak))
+    {
         FreeArea* cur = FreeTail;
         if(cur->size_in)
         	Tree_Remove_Area(cur,0);
-        if(cur->address_in) Tree_Remove_Area(cur,1);
+        if(cur->address_in)
+        	Tree_Remove_Area(cur,1);
         uint32 start=cur->address;
         uint32 end=cur->address+cur->size;
         sys_free_user_mem(start,cur->size);
@@ -813,7 +831,8 @@ static void Heap_Down_user() {
         FreeTail=cur->prev;
         if(FreeTail)
         	FreeTail->next=NULL;
-        else FreeList=NULL;
+        else
+        	FreeList=NULL;
         Free_Free_Area_Item(cur);
     }
 }
@@ -833,30 +852,23 @@ void free(void* virtual_address)
 		free_block(virtual_address);
 		return;
 	}
-
-	if (virtual >= uheapPageAllocStart && virtual < uheapPageAllocBreak) {
+	if (virtual >= uheapPageAllocStart && virtual < uheapPageAllocBreak)
+	{
 		uint32 start = ROUNDDOWN(virtual, PAGE_SIZE);
 	    uint32 allocated = Remove_Alloc_List(start);
 	    if (allocated > 0) {
-	    /* Ask kernel to free pages & remove pagefile entries.
-	               We expect sys_free_user_mem to return freed size (>0) on success or <0 on error.
-	               The kernel will unmap resident frames and remove pagefile entries. */
-	    	if(start+allocated!=uheapPageAllocBreak){
+	    	if(start+allocated!=uheapPageAllocBreak)
+	    	{
 	    		sys_free_user_mem(start,allocated);
 	    	}
-
-	    /* Insert freed space into user free-FreeList (metadata). Use the reported freed size if provided,
-	               otherwise fall back to 'allocated'. Prefer using `freed` if >0. */
-
-	    Insert_Area(start, allocated);
-	    /* shrink top-of-heap metadata if needed */
-	    if (start + allocated == uheapPageAllocBreak) {
-	         Heap_Down_user();
-	     }
+	    	Insert_Area(start, allocated);
+	    	if (start + allocated == uheapPageAllocBreak) {
+	    		Heap_Down_user();
+	    	}
 	        return;
-	  }
+	    }
+	}
 	    panic("invalid address");
-}
 }
 
 //=================================
