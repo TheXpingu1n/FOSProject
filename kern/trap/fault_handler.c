@@ -402,15 +402,11 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 		    if (LIST_SIZE(&faulted_env->ActiveList) == faulted_env->page_WS_max_size)
 		    {
 		        struct WorkingSetElement* iter;
-		        LIST_FOREACH_SAFE(iter, &(faulted_env->ActiveList), WorkingSetElement)
-		        {
-		            pt_set_page_permissions(faulted_env->env_page_directory, iter->virtual_address, 0, PERM_PRESENT);
-		        }
 		        while (!LIST_EMPTY(&(faulted_env->ActiveList)))
 		        {
 		            iter = LIST_FIRST(&(faulted_env->ActiveList));
+		            pt_set_page_permissions(faulted_env->env_page_directory, iter->virtual_address, 0, PERM_PRESENT);
 		            LIST_REMOVE(&(faulted_env->ActiveList), iter);
-		            kfree(iter);
 		        }
 		    }
 		}
