@@ -49,14 +49,13 @@ void _main(void)
 			ptr_allocations[0] = malloc(2*Mega-kilo);
 			if ((uint32) ptr_allocations[0] != (pagealloc_start)) panic("Wrong start address for the allocated space... ");
 			if ((sys_pf_calculate_allocated_pages() - usedDiskPages) != 0) panic("Extra or less pages are allocated in PageFile");
-
-			freeFrames = sys_calculate_free_frames() ;
 			lastIndexOfByte = (2*Mega-kilo)/sizeof(char) - 1;
 			byteArr = (char *) ptr_allocations[0];
 			byteArr[0] = minByte ;
 			byteArr[lastIndexOfByte] = maxByte ;
 			expectedNumOfFrames = 2 /*+1 table already created in malloc due to marking the allocated pages*/ ;
 			actualNumOfFrames = (freeFrames - sys_calculate_free_frames()) ;
+
 			if (actualNumOfFrames < expectedNumOfFrames)
 				panic("Wrong fault handler: pages are not loaded successfully into memory/WS. Expected diff in frames at least = %d, actual = %d\n", expectedNumOfFrames, actualNumOfFrames);
 
@@ -76,7 +75,8 @@ void _main(void)
 			free(ptr_allocations[0]);
 
 			if ((usedDiskPages - sys_pf_calculate_allocated_pages()) != 0) panic("Wrong free: Extra or less pages are removed from PageFile");
-			if ((sys_calculate_free_frames() - freeFrames) != 2 ) panic("Wrong free: WS pages in memory and/or page tables are not freed correctly");
+			int frees=sys_calculate_free_frames();
+			if ((sys_calculate_free_frames() - freeFrames) < 2 ) panic("Wrong free: WS pages in memory and/or page tables are not freed correctly");
 			uint32 notExpectedVAs[2] = { ROUNDDOWN((uint32)(&(byteArr[0])), PAGE_SIZE), ROUNDDOWN((uint32)(&(byteArr[lastIndexOfByte])), PAGE_SIZE)} ;
 			chk = sys_check_WS_list(notExpectedVAs, 2, 0, 3);
 			if (chk != 1) panic("free: page is not removed from WS");

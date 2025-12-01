@@ -6,162 +6,641 @@
 #include <kern/mem/memory_manager.h>
 #include "../conc/kspinlock.h"
 #include <inc/string.h>
-
-//round up to get number of nedded pagee
-typedef struct FreeBlock
+//name variable structs and lists and roots each word start with capital and no '_' and members in small and function each word start with capital using '_'
+//any function for tree contain parameter type bool 0 for size 1 for address
+//structs code
+//1 FreeArea under the break
+typedef struct FreeArea
 {
 	uint32 address;
 	uint32 size;
-	struct FreeBlock* next;
-}FreeBlock;
-static FreeBlock* list ;
-static int visited[2000]={0};
-static FreeBlock BlockAdd[2000];
-
-typedef struct AlloccBlock
+	struct FreeArea* next_size;
+	int size_in;
+	int address_in;
+}FreeArea;
+// 2 SizeNode in sizetree to store and find area in FreeArea by size
+typedef struct SizeNode{
+	uint32 size;
+	FreeArea* area;
+	struct SizeNode *left,*right;
+	int level;
+}SizeNode;
+//3 AllocateArea store in it after kmalloc to find the needed addr in kfree
+typedef struct AllocArea
 {
+	bool b;
+	int size_in;
+	int address_in;
 	uint32 address;
 	uint32 size;
-	struct AlloccBlock* next;
-}AlloccBlock;
-static AlloccBlock* alloclist;
-static AlloccBlock Allocpool[2000];
-static int allocused[2000]={0};
+}AllocArea;
+//4 addressnode in address tree to store and find area in AllocArea by address
+typedef struct AddressNode {
+	uint32 address;
+	FreeArea* area;
+	struct AddressNode *left, *right;
+	int level;
+} AddressNode;
 
-static AlloccBlock* allocitem(void){
-	for(int i=0;i<2000;i++){
-		if(!allocused[i]){
-			allocused[i]=1;
-			Allocpool[i].address=0;
-			Allocpool[i].size=0;
-			Allocpool[i].next=NULL;
-			return &Allocpool[i];
-		}
-	}
-	return NULL;
-}
-static FreeBlock* alloc_item(void)
+typedef struct AllocAddressNode{
+	uint32 address;
+	AllocArea* area;
+	struct AllocAddressNode *left,*right;
+	int level;
+}AllocAddressNode;
+//initial lists and roots
+static SizeNode *SizeRoot;
+static AddressNode *AddressRoot;
+static AllocAddressNode* AllocAddressRoot;
+
+
+// AVL Node Functions 1)return the level for the node 2)update node level 3)rotate left or right 4)balance the tree 5)Find Node 6)Find most right node (Max_Size)
+// 7)insert and remove node 8) Creat_Node  9)Tree Insert and Remove
+static int Node_Level(void *n,int b)
 {
-	for(int i=0;i<2000;i++){
-		if(!visited[i]){
-			visited[i]=1;
-			//cprintf_colored(TEXT_cyan,"\n found idx to allocate blockAdd[%p] = %p and i= %d \n",&BlockAdd[i],BlockAdd[i],i);
-			return &BlockAdd[i];
+	if(b==0){
+		SizeNode*node=(SizeNode*)n;
+		if(node!=NULL){
+			return node->level;
 		}
-	} //cprintf_colored(TEXT_cyan,"\n not find and will return NULL = %p \n",list);
+		else return 0;
+	}
+	else if(b==1){
+		AddressNode* node=(AddressNode*)n;
+		if(node!=NULL)
+			return node->level;
+		else return 0;
+	}
+	else if(b==2){
+		AllocAddressNode* node=(AllocAddressNode*)n;
+		if(node!=NULL)
+			return node->level;
+		else return 0;
+	}
+	return 0;
+}
+static void Update_Level(void *n,int b){
+	if(b==0){
+		SizeNode* node=(SizeNode*)n;
+		if(node){
+			if(Node_Level((void*)node->left,b)>Node_Level((void*)node->right,b))
+				node->level=1+(Node_Level((void*)node->left,b));
+			else
+				node->level=1+(Node_Level((void*)node->right,b));
+		}
+	}
+	else if(b==1){
+		AddressNode* node=(AddressNode*)n;
+		if(node){
+			if(Node_Level((void*)node->left,b)>Node_Level((void*)node->right,b))
+				node->level=1+(Node_Level((void*)node->left,b));
+			else
+				node->level=1+(Node_Level((void*)node->right,b));
+		}
+	}
+	else if(b==2){
+		AllocAddressNode *node=(AllocAddressNode*)n;
+		if(node!=NULL){
+			if(Node_Level((void*)node->left,b)>Node_Level((void*)node->right,b))
+				node->level=1+(Node_Level((void*)node->left,b));
+			else
+				node->level=1+(Node_Level((void*)node->right,b));
+		}
+	}
+}
+static void* Rotate_Yamen(void *node,int b){
+	if(b==0){
+		SizeNode*y=(SizeNode*)node;
+		SizeNode *x = y->left;
+		SizeNode *temp = x->right;
+		x->right = y;
+		y->left = temp;
+		Update_Level((void*)y,b);
+		Update_Level((void*)x,b);
+		return (void*)x;
+	}
+	else if(b==1){
+		AddressNode*y=(AddressNode*)node;
+		AddressNode *x = y->left;
+		AddressNode *temp = x->right;
+		x->right = y;
+		y->left = temp;
+		Update_Level((void*)y,b);
+		Update_Level((void*)x,b);
+		return (void*)x;
+	}
+	else if(b==2){
+		AllocAddressNode*y=(AllocAddressNode*)node;
+		AllocAddressNode* x=y->left;
+		AllocAddressNode*temp=x->right;
+		x->right=y;
+		y->left=temp;
+		Update_Level((void*)y,b);
+		Update_Level((void*)x,b);
+		return(void*)x;
+	}
+	return NULL;
+}
+static void* Rotate_Yasar(void *node,int b){
+	if(b==0){
+		SizeNode*x=(SizeNode*)node;
+		SizeNode *y = x->right;
+		SizeNode *temp = y->left;
+		y->left = x;
+		x->right = temp;
+		Update_Level((void*)x,b);
+		Update_Level((void*)y,b);
+		return (void*)y;
+	}
+	else if(b==1){
+		AddressNode*x=(AddressNode*)node;
+		AddressNode *y = x->right;
+		AddressNode *temp = y->left;
+		y->left = x;
+		x->right = temp;
+		Update_Level((void*)x,b);
+		Update_Level((void*)y,b);
+		return (void*)y;
+	}
+	else if(b==2){
+		AllocAddressNode*x=(AllocAddressNode*)node;
+		AllocAddressNode*y=x->right;
+		AllocAddressNode*temp=y->left;
+		x->right=temp;
+		y->left=x;
+		Update_Level((void*)x,b);
+		Update_Level((void*)y,b);
+		return(void*)y;
+	}
+	return NULL;
+}
+static void* AVL(void *node,int b){
+	if(b==0){
+		SizeNode*n=(SizeNode*)node;
+		if(!n) return NULL;
+		Update_Level(node,b);
+		int diff = Node_Level((void*)n->left,b) - Node_Level((void*)n->right,b);
+		if (diff > 1){
+			if (Node_Level((void*)n->left->left,b) < Node_Level((void*)n->left->right,b))
+				n->left = (SizeNode*)Rotate_Yasar((void*)n->left,b);
+			return Rotate_Yamen((void*)n,b);
+		}
+		if (diff < -1){
+			if (Node_Level((void*)n->right->right,b) < Node_Level((void*)n->right->left,b))
+				n->right = (SizeNode*)Rotate_Yamen((void*)n->right,b);
+			return Rotate_Yasar((void*)n,b);
+		}
+		return (void*)n;
+	}
+	else if(b==1)
+	{
+		AddressNode*n=(AddressNode*)node;
+		if(!n) return NULL;
+		Update_Level(node,b);
+		int diff = Node_Level((void*)n->left,b) - Node_Level((void*)n->right,b);
+		if (diff > 1){
+			if (Node_Level((void*)n->left->left,b) < Node_Level((void*)n->left->right,b))
+				n->left =(AddressNode*) Rotate_Yasar((void*)n->left,b);
+				return Rotate_Yamen((void*)n,b);
+			}
+			if (diff < -1){
+				if (Node_Level((void*)n->right->right,b) < Node_Level((void*)n->right->left,b))
+					n->right = (AddressNode*)Rotate_Yamen((void*)n->right,b);
+					return Rotate_Yasar((void*)n,b);
+				}
+		return (void*)n;
+	}
+	else if(b==2){
+		AllocAddressNode*n=(AllocAddressNode*)node;
+		if(!n) return NULL;
+		Update_Level(node,b);
+		int diff = Node_Level((void*)n->left,b) - Node_Level((void*)n->right,b);
+		if (diff > 1){
+			if (Node_Level((void*)n->left->left,b) < Node_Level((void*)n->left->right,b))
+				n->left =(AllocAddressNode*) Rotate_Yasar((void*)n->left,b);
+				return Rotate_Yamen((void*)n,b);
+			}
+			if (diff < -1){
+				if (Node_Level((void*)n->right->right,b) < Node_Level((void*)n->right->left,b))
+					n->right = (AllocAddressNode*)Rotate_Yamen((void*)n->right,b);
+					return Rotate_Yasar((void*)n,b);
+				}
+		return (void*)n;
+	}
 	return NULL;
 }
 
 
 
-static void free_record_item(AlloccBlock *item){
-	if(!item)
-		return;
-	int idx=(int)(item-&Allocpool[0]);
-	if(idx>=0&&idx<2000){
-		if(!allocused[idx])
-			panic("errrror");
-		allocused[idx]=0;
-		Allocpool[idx].address=0;
-		Allocpool[idx].size=0;
-		Allocpool[idx].next=NULL;
-		return;
-	}
-	panic("errrror");
-}
-static void Free_Item(FreeBlock *item){
-    if (!item)
-        return;
-    int idx = (int)(item - &BlockAdd[0]);
 
-    if (idx >= 0 && idx < 2000) {
-        if (!visited[idx]) {
-            //cprintf_colored(TEXT_yellow, "\nFree_Item: warning: item %p already free (idx=%d)\n", item, idx);
+
+static void* Find_Node(void *r, uint32 key,int b){
+	if(b==0){
+		SizeNode *cur = (SizeNode*)r;
+		while(cur){
+			if (key < cur->size) cur = cur->left;
+			else if (key > cur->size) cur = cur->right;
+			else return (void*)cur;
+		}
+    return NULL;
+	}
+	else if(b==1){
+		AddressNode *cur = (AddressNode*)r;
+		while(cur){
+			if (key < cur->address)
+				cur = cur->left;
+			else if (key > cur->address)
+				cur = cur->right;
+			else return (void*)cur;
+		}
+		return NULL;
+	}
+	else if(b==2){
+		AllocAddressNode *cur=(AllocAddressNode*)r;
+		while(cur){
+			if (key < cur->address)
+				cur = cur->left;
+			else if (key > cur->address)
+				cur = cur->right;
+			else return (void*)cur;
+		}
+		return NULL;
+	}
+	return NULL;
+}
+
+static void* Insert_Node(void *root, void *node,int b){
+	if(b==0){
+		SizeNode* r=(SizeNode*)root;
+		SizeNode* n=(SizeNode*)node;
+		if (!r) return node;
+		if (n->size < r->size) r->left = (SizeNode*)Insert_Node((void*)r->left, (void*)n,b);
+		else r->right = (SizeNode*)Insert_Node((void*)r->right, (void*)n,b);
+		return AVL((void*)r,b);
+	}
+	else if(b==1){
+		AddressNode*r=(AddressNode*)root;
+		AddressNode*n=(AddressNode*)node;
+		if(!r) return node;
+		if (n->address < r->address) r->left = (AddressNode*)Insert_Node((void*)r->left,(void*) n,b);
+		else r->right = (AddressNode*)Insert_Node((void*)r->right, (void*)n,b);
+		return AVL((void*)r,b);
+	}
+	else if(b==2){
+		AllocAddressNode*r=(AllocAddressNode*)root;
+		AllocAddressNode*n=(AllocAddressNode*)node;
+		if(!r) return node;
+		if(n->address<r->address) r->left=(AllocAddressNode*)Insert_Node((void*)r->left,(void*)n,b);
+		else r->right=(AllocAddressNode*)Insert_Node((void*)r->right,(void*)n,b);
+		return AVL((void*)r,b);
+	}
+	return NULL;
+}
+static void* Remove_Node(void *root, uint32 key,int b){
+	if(b==0){
+		SizeNode* r=(SizeNode*)root;
+		if (!r) return NULL;
+		if (key < r->size) r->left = (SizeNode*)Remove_Node((void*)r->left, key,b);
+		else if (key > r->size) r->right =(SizeNode*) Remove_Node((void*)r->right, key,b);
+		else {
+			if (!r->left || !r->right){
+				SizeNode*temp;
+				if(r->left)
+					temp=r->left;
+				else temp=r->right;
+            free_block((void*)r);
+            return (void*)temp;
+        } else {
+            SizeNode *temp = r->right;
+            while (temp->left)
+            	temp = temp->left;
+            r->size = temp->size;
+            r->area = temp->area;
+            r->right = (SizeNode*)Remove_Node((void*)r->right, temp->size,b);
         }
-
-        /* clear entry and mark available */
-        visited[idx] = 0;
-        BlockAdd[idx].address = 0;
-        BlockAdd[idx].size = 0;
-        BlockAdd[idx].next = NULL;
-        return;
     }
-
-    /* not from pool: print warning so you can catch bugs */
-    //cprintf_colored(TEXT_red, "\nFree_Item: ERROR - pointer %p is not from BlockAdd pool\n", item);
+    return AVL((void*)r,b);
+	}
+	else if(b==1){
+		AddressNode* r=(AddressNode*)root;
+		if(!r) return NULL;
+		if (key < r->address)
+			r->left = (AddressNode*)Remove_Node((void*)r->left, key,b);
+		else if (key > r->address)
+			r->right = (AddressNode*)Remove_Node((void*)r->right, key,b);
+		else {
+			if(!r->left || !r->right){
+				AddressNode*temp;
+				if(r->left)
+					temp=r->left;
+				else temp=r->right;
+				free_block((void*)r);
+				return(void*) temp;
+			} else {
+				AddressNode *temp = r->right;
+				while(temp->left)
+					temp = temp->left;
+				r->address = temp->address;
+				r->area = temp->area;
+				r->right = (AddressNode*)Remove_Node((void*)r->right, temp->address,b);
+			}
+		}
+		return AVL((void*)r,b);
+	}
+	else if(b==2){
+		AllocAddressNode*r=(AllocAddressNode*)root;
+		if(!r) return NULL;
+		if (key < r->address)
+			r->left = (AllocAddressNode*)Remove_Node((void*)r->left, key,b);
+		else if (key > r->address)
+			r->right = (AllocAddressNode*)Remove_Node((void*)r->right, key,b);
+		else {
+			if(!r->left || !r->right){
+				AllocAddressNode*temp;
+				if(r->left)
+					temp=r->left;
+				else temp=r->right;
+				free_block((void*)r);
+				return(void*) temp;
+			}
+			else {
+				AllocAddressNode *temp = r->right;
+				while(temp->left)
+					temp = temp->left;
+				r->address = temp->address;
+				r->area = temp->area;
+				r->right = (AllocAddressNode*)Remove_Node((void*)r->right, temp->address,b);
+			}
+		}
+		return AVL((void*)r,b);
+	}
+	return NULL;
+}
+static void* Creat_Node( void *a,int b){
+	if(b==0){
+		SizeNode *n = (SizeNode*)alloc_block(sizeof(SizeNode));
+		if(n==NULL)
+			return NULL;
+		FreeArea*Area=(FreeArea*)a;
+		n->size = Area->size;
+		n->area = Area;
+		n->left =NULL;
+		n->right = NULL;
+		n->level = 1;
+		return (void*)n;
+	}
+	else if(b==1){
+		AddressNode *n = (AddressNode*)alloc_block(sizeof(AddressNode));
+		if(n==NULL)
+			return NULL;
+		FreeArea*Area=(FreeArea*)a;
+		n->address = Area->address;
+		n->area = Area;
+		n->left =NULL;
+		n->right = NULL;
+		n->level = 1;
+		return (void*)n;
+	}
+	else if(b==2){
+		AllocAddressNode*n=(AllocAddressNode*)alloc_block(sizeof(AllocAddressNode));
+		if(n==NULL)
+			return NULL;
+		AllocArea*Area=(AllocArea*)a;
+		n->address=Area->address;
+		n->area=Area;
+		n->left=NULL;
+		n->right=NULL;
+		n->level=1;
+		return (void*)n;
+	}
+	return NULL;
 }
 
 
-static void insert_block(uint32 address,uint32 size)
+
+
+static void Tree_Insert_Area(void *a,int b){
+	if(b==0){
+		FreeArea*Area=(FreeArea*)a;
+		if(!Area)
+			return;
+		if (Area->size_in)
+			return;
+		SizeNode *n = (SizeNode*)Find_Node((void*)SizeRoot, Area->size,b);
+		if (n){
+			Area->next_size = n->area;
+			n->area = Area;
+			Area->size_in = 1;
+			return;
+    	}
+		Area->next_size = NULL;
+		Area->size_in = 1;
+		SizeNode *newn = (SizeNode*)Creat_Node((void*)Area,b);
+		SizeRoot =(SizeNode*) Insert_Node((void*)SizeRoot,(void*) newn,b);
+	}
+	else if(b==1){
+		FreeArea*Area=(FreeArea*)a;
+		if(!Area) return;
+		if (Area->address_in) return;
+		AddressNode *n = (AddressNode*)Creat_Node((void*)Area,b);
+		AddressRoot =(AddressNode*) Insert_Node((void*)AddressRoot, (void*)n,b);
+		Area->address_in = 1;
+	}
+	else{
+		 AllocArea *Area =(AllocArea*)a;
+		 if(!Area) return;
+		 AllocAddressNode *newn=(AllocAddressNode*)Creat_Node((void*)Area,b);
+		    if(newn==NULL){
+		    	return;
+		    }
+		    AllocAddressRoot=(AllocAddressNode*)Insert_Node((void*)AllocAddressRoot,(void*)newn,b);
+	}
+}
+
+static uint32 Tree_Remove_Area(void *a,int b){
+	if(b==0){
+		FreeArea*Area=(FreeArea*)a;
+		if (!Area || !Area->size_in) return 0;
+		SizeNode *n = (SizeNode*)Find_Node((void*)SizeRoot, Area->size,b);
+		if (!n) {
+			Area->size_in = 0;
+			Area->next_size = NULL;
+			return 0;
+		}
+		FreeArea *cur = n->area, *prev = NULL;
+		while (cur){
+			if (cur == Area){
+				if (prev) prev->next_size = cur->next_size;
+				else n->area = cur->next_size;
+				cur->next_size = NULL;
+				cur->size_in = 0;
+				break;
+			}
+			prev = cur;
+			cur = cur->next_size;
+		}
+		if (!n->area){
+			SizeRoot = (SizeNode*)Remove_Node((void*)SizeRoot, n->size,b);
+		}
+		return Area->size;
+	}
+	else if(b==1){
+		FreeArea*Area=(FreeArea*)a;
+		if(!Area || !Area->address_in) return 0;
+		AddressRoot = (AddressNode*)Remove_Node((void*)AddressRoot, Area->address,b);
+		Area->address_in = 0;
+		return Area->size;
+	}
+	else{
+		AllocArea*Area=(AllocArea*)a;
+		if(!Area)
+			return 0;
+		uint32 size=Area->size;
+		AllocAddressRoot=(AllocAddressNode*)Remove_Node((void*)AllocAddressRoot,Area->address,b);
+		free_block((void*)Area);
+		return size;
+	}
+	return 0;
+}
+
+static FreeArea* Custom_Fit(uint32 requested){
+	if(requested==0)
+		return NULL;
+    SizeNode *n = (SizeNode*)Find_Node((void*)SizeRoot,requested,0);
+    if (n)	return n->area;
+    if(SizeRoot!=NULL){
+    	SizeNode*MaxN=SizeRoot;
+    	while(MaxN->right)
+    		MaxN=MaxN->right;
+    	if ( MaxN->size >= requested){
+    		return MaxN->area;
+    	}
+    }
+    return NULL;
+}
+static void* Tree_Find_Prev_Addr(uint32 address,bool b){
+	if(b==0){
+		AddressNode *cur = AddressRoot;
+		AddressNode *end = NULL;
+		while(cur){
+			if (address <= cur->address)
+				cur = cur->left;
+			else {
+				end = cur;
+				cur = cur->right;
+			}
+		}
+		if(end!=NULL)
+			return (void*) end->area;
+	}
+	else {
+		AllocAddressNode* cur=AllocAddressRoot;
+		AllocAddressNode* end=NULL;
+		while(cur){
+			if(address<=cur->address){
+				cur=cur->left;
+			}
+			else{
+				end=cur;
+				cur=cur->right;
+			}
+		}
+		if(end !=NULL)
+			return (void*)end->area;
+	}
+	return NULL;
+
+}
+static void* Tree_Find_Next_Addr(uint32 address,bool b){
+	if(b==0){
+		AddressNode *cur = AddressRoot;
+		AddressNode *end = NULL;
+		while(cur)
+		{
+			if (address >= cur->address)
+				cur = cur->right;
+			else {
+				end = cur;
+				cur = cur->left;
+			}
+		}
+		if(end!=NULL)
+			return (void*) end->area;
+	}
+	else {
+			AllocAddressNode* cur=AllocAddressRoot;
+			AllocAddressNode* end=NULL;
+			while(cur){
+				if(address>=cur->address){
+					cur=cur->right;
+				}
+				else{
+					end=cur;
+					cur=cur->left;
+				}
+			}
+			if(end !=NULL)
+				return (void*)end->area;
+		}
+	return NULL;
+}
+
+
+
+
+static void Insert_Area(uint32 address,uint32 size)
  {
-	//cprintf_colored(TEXT_cyan,"\n inside insert block \n",list);
 	if(size==0) return;
-	FreeBlock *new_item=alloc_item();
+	FreeArea *new_item=(FreeArea*)alloc_block(sizeof(FreeArea));
 	if(!new_item) return;
 	new_item->address = address;
 	new_item->size = size;
-	new_item->next = NULL;
-	if (!list) {
-		list = new_item;
-		//cprintf_colored(TEXT_cyan,"\n if no list yet new-item is first item = %p \n",list);
-	}
-	else if(address<list->address)
+	new_item->address_in=0;
+	new_item->next_size=NULL;
+	new_item->size_in=0;
+	//merge
+	FreeArea *left = (FreeArea*)Tree_Find_Prev_Addr(address,0);
+	if (left && (left->address + left->size == new_item->address))
 	{
-		//cprintf_colored(TEXT_cyan,"\n 2nd if \n");
-		new_item->next=list;
-		list=new_item;
+		if (left->size_in)
+			Tree_Remove_Area(left,0);
+		if (left->address_in)
+			Tree_Remove_Area(left,1);
+		left->size += new_item->size;
+		free_block((void*)new_item);
+		new_item = left;
 	}
-	else {
-		//cprintf_colored(TEXT_cyan,"\n else add it in sort list \n");
-		FreeBlock*current=list;
-		while(current->next&&current->next->address<=address)
-			current=current->next;
-		new_item->next=current->next;
-		current->next=new_item;
+	else{
+		Tree_Insert_Area((void*)new_item,1);
+		new_item->address_in=1;
+	}
+
+	FreeArea *right = (FreeArea*)Tree_Find_Next_Addr(new_item->address,0);
+	if (right && (new_item->address + new_item->size == right->address))
+	{
+		if (right->size_in)
+			Tree_Remove_Area(right,0);
+		if (right->address_in)
+			Tree_Remove_Area(right,1);
+		new_item->size += right->size;
+		free_block((void*)right);
+	}
+
+	if (!new_item->size_in){
+		Tree_Insert_Area((void*)new_item,0);
+		new_item->size_in=1;
+	}
+	if(!new_item->address_in){
+		Tree_Insert_Area((void*)new_item,1);
+		new_item->address_in=1;
 	}
 	return;
  }
-static void insert_alloc_record(uint32 address, uint32 size)
-{
-    if (size == 0) return;
-    AlloccBlock *node = allocitem();
-    if (!node) return;
-    node->address = address;
-    node->size = size;
-    node->next = NULL;
 
-    if (!alloclist) {
-        alloclist = node;
-        return;
-    }
-    if (address < alloclist->address) {
-        node->next = alloclist;
-        alloclist = node;
-        return;
-    }
-    AlloccBlock *cur = alloclist;
-    while (cur->next && cur->next->address <= address)
-        cur = cur->next;
-    node->next = cur->next;
-    cur->next = node;
-}
 
-static uint32 remove_alloc_record_by_address(uint32 address)
-{
-	AlloccBlock *cur = alloclist, *prev = NULL;
-    while (cur) {
-        if (cur->address == address) {
-            uint32 size = cur->size;
-            if (prev) prev->next = cur->next;
-            else alloclist = cur->next;
-            free_record_item(cur);
-            return size;
-        }
-        prev = cur;
-        cur = cur->next;
-    }
-    return 0;
-}
+
+
+
 void kheap_init()
 { //==================================================================================
 	//DON'T CHANGE THESE LINES==========================================================
@@ -170,8 +649,9 @@ void kheap_init()
 	set_kheap_strategy(KHP_PLACE_CUSTOMFIT);
 	kheapPageAllocStart = dynAllocEnd + PAGE_SIZE;
 	kheapPageAllocBreak = kheapPageAllocStart;
-	list=NULL;
-	alloclist=NULL;
+	SizeRoot = NULL;
+	AddressRoot = NULL;
+	AllocAddressRoot=NULL;
 	//==================================================================================
 	//==================================================================================
 }
@@ -199,68 +679,23 @@ void return_page(void* va) {
 //
 //===================================
 //===================================
-static FreeBlock *Custom_Fit(uint32 Requested_Size,FreeBlock **Previos_Pointer)
-{
-	FreeBlock *current=list,*previos=NULL,*Worst_Fit=NULL,*Worst_Previos=NULL;
-	uint32 Max_Size=0;
-	while(current){
-		if(current->size==Requested_Size)
-		{
-			//cprintf_colored(TEXT_cyan,"\n exact fit in list size =  %u and bytes = %u   and start address = %x \n",current->size,Requested_Size,current->address);
-			if (Previos_Pointer) *Previos_Pointer = previos;
-			//cprintf_colored(TEXT_cyan,"\n previos-pointer = %p \n",Previos_Pointer);
-			return current;
-		}
-		if(current->size>Requested_Size&&current->size>Max_Size){
-			 Worst_Fit=current;
-			 Worst_Previos=previos;
-			 Max_Size=current->size;
-			 //cprintf_colored(TEXT_cyan,"\n search for worst fit ,worst fit address = %x and max_size = %u \n",Worst_Fit,Max_Size);
-		}
-		previos=current;
-		current=current->next;
-	}
-	if(Worst_Fit){
-		if(Previos_Pointer)
-			*Previos_Pointer=Worst_Previos;
-		//cprintf_colored(TEXT_cyan,"\n previos-pointer = %p \n",Previos_Pointer);
-		return Worst_Fit;
-	}
-	if(Previos_Pointer)
-		*Previos_Pointer=NULL;
-	//cprintf_colored(TEXT_cyan,"\n return null\n");
-	return NULL;
-}
-//return it to pool
-
-
-
-
-
-
 
 
 static int Heap_Up(uint32 bytes)
 {
-	//cprintf_colored(TEXT_cyan,"\n inside heap-up\n");
 	if(bytes==0)
-		return -1;
-	//cprintf_colored(TEXT_cyan,"\n enter bytes= %u \n",Page_Required);
-	uint32 Start=kheapPageAllocBreak;//4160753664 4164947968
-	//cprintf_colored(TEXT_cyan,"\n 2nd equation Start= %u\n",Start);
+		return 0;
+	uint32 Start=kheapPageAllocBreak;
 	uint32 End;
 	if(KERNEL_HEAP_MAX-Start<bytes)
-		return -1;
-	else
-		End=Start+bytes;
-	//cprintf_colored(TEXT_cyan,"\n 3rd equation End= %u\n",End);
+		return 0;
+	End=Start+bytes;
 	for(uint32 VA=Start;VA<End;VA+=PAGE_SIZE)
 	{
 		get_page((void*)VA);
 	}
-	insert_block(Start,bytes);
+	Insert_Area(Start, bytes);
 	kheapPageAllocBreak=End;
-	//merge_blocks();
 	return bytes;
 }
 void* kmalloc(unsigned int size)
@@ -270,57 +705,51 @@ void* kmalloc(unsigned int size)
 		return NULL;
 
 	if (size <= DYN_ALLOC_MAX_BLOCK_SIZE)
-	{ //panic("not implement");
+	{
 		return alloc_block(size);
 	}
 	int allocated;
-	uint32 rounded_size=ROUNDUP(size,PAGE_SIZE);
-	//cprintf_colored(TEXT_cyan,"\n total= %d\n",Total);
+	uint32 rounded=ROUNDUP(size,PAGE_SIZE);
 
-	FreeBlock *previos=NULL;
-	FreeBlock *block=Custom_Fit(rounded_size,&previos);
+	FreeArea *block=Custom_Fit(rounded);
 	if(!block)
 	{
-		 allocated=Heap_Up(rounded_size);
-
-		//cprintf_colored(TEXT_cyan,"\n enter break= %u \n",kheapPageAllocBreak);
-		if(allocated<0)
+		 allocated=Heap_Up(rounded);
+		if(allocated==0)
 			return NULL;
-		block = Custom_Fit(rounded_size, &previos);
+		block = Custom_Fit(rounded);
 		if (!block)
 			return NULL;
 	}
-	else{
-		uint32 address=block->address;
-		for(uint32 VA=address;VA<address+rounded_size;VA+=PAGE_SIZE)
-			{
-				get_page((void*)VA);
-			}
-	}
-	//cprintf_colored(TEXT_cyan,"\n found block after haep-up or custom fit \n");
+	else{ uint32 address=block->address; for(uint32 VA=address;VA<address+rounded;VA+=PAGE_SIZE) { get_page((void*)VA); } }
+	AllocAddressNode *n=( AllocAddressNode*)Find_Node((void*)AllocAddressRoot,block->address,2);
+	if(n!=NULL)return NULL;
+
 	uint32 address=block->address;
-	//f8001000
-	//cprintf_colored(TEXT_cyan,"\n start address found = %x \n",address);
-	uint32 sizeleft=block->size-rounded_size;
-	//size=4194304 remain 1024
-	//cprintf_colored(TEXT_cyan,"\n total size = %u and size remain = %u \n",block->size,sizeleft);
+	uint32 sizeleft=block->size-rounded;
 	if(sizeleft>0)
 	{
-		block->address+=rounded_size;
-		//new start=f8401000 =4164947968   size=1024
-		//cprintf_colored(TEXT_cyan,"\n new start address if take page from block = %x   in numbers = %u \n",block->address,block->address);
+		Tree_Remove_Area(block,0);
+		if(block->address_in)
+			Tree_Remove_Area(block,1);
+		block->address+=rounded;
 		block->size=sizeleft;
-		//cprintf_colored(TEXT_cyan,"\n new size for block= %x    in numbers = %u\n",block->size,block->size);
+		Tree_Insert_Area((void*)block,0);
+		if(!block->address_in)
+			Tree_Insert_Area((void*)block,1);
 	}
 	else {
-		//cprintf_colored(TEXT_cyan,"\n exact fit found so remove the item \n");
-		if(previos)
-			previos->next=block->next;
-		else
-			list=block->next;
-		Free_Item(block);
+		Tree_Remove_Area(block,0);
+		if(block->address_in)
+			Tree_Remove_Area(block,1);
+		free_block((void*)block);
 	}
-	insert_alloc_record(address,rounded_size);
+	AllocArea *Area=(AllocArea*)alloc_block(sizeof(AllocArea));
+	if(Area==NULL)return NULL;
+	Area->address=address;
+	Area->size=rounded;
+	Tree_Insert_Area((void*)Area,2);
+
 	return (void*)address;
 
 }
@@ -336,129 +765,52 @@ void* kmalloc(unsigned int size)
 // [2] FREE SPACE FROM KERNEL HEAP:
 //=================================
 //if can use function to sure is-mapped
-static void merge_blocks(){
-	//cprintf_colored(TEXT_cyan,"\n inside merge loop \n");
-	if(!list) return;
-	FreeBlock*current=list;
-	//4160753664
-	//cprintf_colored(TEXT_cyan,"\n  list = %p  and first address in list = %u\n",list,list->address);
-	while(current&&current->next)
-	{
-		//cprintf_colored(TEXT_cyan,"\n current = %p current-next= %p \n",current,current->next);
-		if((current->address+current->size)==current->next->address)
-		{
-
-			//cprintf_colored(TEXT_cyan,"\n current address = %u\n",current->address);
-			FreeBlock*temp=current->next;
-			current->size+=temp->size;
-			current->next=temp->next;
-			//cprintf_colored(TEXT_cyan,"\n enter free function\n");
-			Free_Item(temp);
-			//cprintf_colored(TEXT_cyan,"\n current address = %u\n",current->address);
-		}
-		else current=current->next;
-	}
-
-}
 static void Heap_Down(){
-	if(!list)
-		return;
-	int changed=1;
-	while(changed){
-		changed=0;
-		FreeBlock *current=list,*previos=NULL;
-		while(current){
-			if(current->address+current->size==kheapPageAllocBreak){
-				if(previos)
-					previos->next=current->next;
-				else list=current->next;
-				uint32 start=current->address;
-				uint32 end=current->address+current->size;
-				 for (uint32 va = start; va < end; va += PAGE_SIZE)
-				 {
-					 return_page((void*)va);
-				 }
-				 kheapPageAllocBreak=current->address;
-				 Free_Item(current);
-				 changed=1;
-				 break;
-			}
-			previos=current;
-			current=current->next;
+	FreeArea* cur = (FreeArea*)Tree_Find_Prev_Addr(kheapPageAllocBreak,0);
+	while (cur){
+		if(cur->address+cur->size!=kheapPageAllocBreak)
+			break;
+		if(cur->size_in)
+			Tree_Remove_Area(cur,0);
+		if(cur->address_in)
+			Tree_Remove_Area(cur,1);
+		uint32 start = cur->address;
+		uint32 end = cur->address+cur->size;
+		for(uint32 va=start;va<end;va+=PAGE_SIZE){
+			return_page((void*)va);
 		}
+		kheapPageAllocBreak=start;
+		free_block((void*)cur);
+		cur=(FreeArea*)Tree_Find_Prev_Addr(kheapPageAllocBreak,0);
 	}
 }
-void print_alloc_list(void)
-{
-    AlloccBlock* current = alloclist;
-    if (current == NULL)
-    {
-        cprintf("Allocated list is empty.\n");
-        return;
-    }
 
-    cprintf("Allocated Blocks:\n");
-    cprintf("-----------------\n");
-
-    int index = 0;
-    while (current != NULL)
-    {
-        cprintf("Block %d: address = 0x%08x, size = %u bytes   address = %u\n",
-                index, current->address, current->size,current->address);
-        current = current->next;
-        index++;
-    }
-
-    cprintf("-----------------\n");
-}
-void print_free_list(void){
-	FreeBlock* current=list;
-	if(current==NULL){
-		cprintf("free list is empty.\n");
-		        return;
-	}
-	int index=0;
-	while(current!=NULL){
-		cprintf("Block %d: address = 0x%08x, size = %u bytes   address = %u\n",
-		                index, current->address, current->size,current->address);
-		current=current->next;
-		index++;
-	}
-	cprintf("-----------------\n");
-}
 void kfree(void* virtual_address)
 {
 	//TODO: [PROJECT'25.GM#2] KERNEL HEAP - #2 kfree
 	//Your code is here
-	uint32 virtual=(uint32)virtual_address;
-	//cprintf_colored(TEXT_cyan,"\n virtual = %u\n",virtual);
+	uint32 virtual=ROUNDDOWN((uint32)virtual_address,PAGE_SIZE);
 	if(virtual_address==NULL)
 		return;
-	if(virtual>=KERNEL_HEAP_START&&virtual<=dynAllocEnd){
-		//panic("not implement");
+	if(virtual>=KERNEL_HEAP_START&&virtual<dynAllocEnd){
 		free_block(virtual_address);
 		return;
 	}
-	if(virtual>=kheapPageAllocStart&&virtual<kheapPageAllocBreak)
-	{
-
+	if(virtual>=kheapPageAllocStart&&virtual<kheapPageAllocBreak){
 		uint32 start=ROUNDDOWN(virtual,PAGE_SIZE);
-		//cprintf_colored(TEXT_cyan,"\n start = %u\n",start);
-		uint32 allocated=remove_alloc_record_by_address(start);
+		AllocAddressNode *node =(AllocAddressNode*)Find_Node(AllocAddressRoot, start, 2);
+		if(!node)panic("elimamo Ali");
+		uint32 allocated=Tree_Remove_Area(node->area,2);
 		if(allocated>0){
-
-			for(uint32 i=start;i<start+allocated;i+=PAGE_SIZE){
-				return_page((void*)i);
-
-			}
-
-			 insert_block(start,allocated);
-			 merge_blocks();
-			 Heap_Down();
+			if(start+allocated!=kheapPageAllocBreak)
+				for(uint32 i=start;i<start+allocated;i+=PAGE_SIZE){
+					return_page((void*)i);
+				}
+			Insert_Area(start,allocated);
+			if(start+allocated==kheapPageAllocBreak)
+				 Heap_Down();
 			 return;
 		}
-
-
 	}
 	//Comment the following line
 	//panic("kfree(): Invalid Address!!");
@@ -530,10 +882,118 @@ void *krealloc(void *virtual_address, uint32 new_size)
 {
 	//TODO: [PROJECT'25.BONUS#2] KERNEL REALLOC - krealloc
 	//Your code is here
+	uint32 virtual=(uint32)virtual_address;
+	if(virtual_address==NULL){
+		if(new_size==0)
+			return NULL;
+		return kmalloc(new_size);
+	}
+	if(new_size==0){
+		kfree(virtual_address);
+		return NULL;
+	}
 
 
+	if((virtual>=KERNEL_HEAP_START && virtual<dynAllocEnd))
+	{
+		uint32 old_size=get_block_size(virtual_address);
+			if(old_size==0)
+				return NULL;
+		if(new_size>DYN_ALLOC_MAX_BLOCK_SIZE){
+			void* new_va=kmalloc(new_size);
+			if(new_va==NULL)
+				return NULL;
+			memcpy(new_va,virtual_address,old_size);
+			free_block(virtual_address);
+			return new_va;
+			}
+		return realloc_block(virtual_address,new_size);
+	}
+
+
+	if(virtual>=kheapPageAllocStart&&virtual<kheapPageAllocBreak)
+	{
+		if(new_size<=DYN_ALLOC_MAX_BLOCK_SIZE){
+			void* new_va=alloc_block(new_size);
+			if(new_va==NULL)
+				return NULL;
+			memcpy(new_va,virtual_address,new_size);
+			kfree(virtual_address);
+			return new_va;
+		}
+		else
+		{
+			uint32 start=ROUNDDOWN(virtual,PAGE_SIZE);
+			AllocAddressNode *node =(AllocAddressNode*)Find_Node(AllocAddressRoot, start, 2);
+			if(!node||!node->area) return NULL;
+			uint32 old_size=node->area->size;
+			uint32 old_round=old_size;
+			uint32 new_round=ROUNDUP(new_size,PAGE_SIZE);
+			if(new_round==old_round)
+				return virtual_address;
+
+			//shrink
+			if (new_round < old_round)
+			{
+				Tree_Remove_Area(node->area,2);
+				uint32 free_start = start + new_round;
+				uint32 free_size = old_round - new_round;
+				if (free_start + free_size != kheapPageAllocBreak) {
+					for (uint32 va = free_start; va < free_start + free_size; va += PAGE_SIZE) return_page((void*)va);
+				}
+				Insert_Area(free_start, free_size);
+				AllocArea *Area=(AllocArea*)alloc_block(sizeof(AllocArea));
+		      	if(Area==NULL)return NULL;
+		      	Area->address=start;
+		      	Area->size=new_round;
+		      	Tree_Insert_Area((void*)Area,2);
+		      	if (free_start + free_size == kheapPageAllocBreak) Heap_Down();
+		      	return virtual_address;
+		  }
+
+		//extend
+		else{
+			uint32 need = new_round - old_round;
+			AddressNode *n = (AddressNode*)Find_Node(AddressRoot,start + old_round,1);
+			FreeArea*neighbor=n->area;
+			if (neighbor && neighbor->size >= need) {
+				Tree_Remove_Area(neighbor,0);
+				if (neighbor->address_in)
+					Tree_Remove_Area(neighbor,1);
+				if (neighbor->size == need)
+				{
+					free_block(neighbor);
+				}
+				else
+				{
+					neighbor->address += need;
+					neighbor->size -= need;
+					Tree_Insert_Area((void*)neighbor,0);
+					Tree_Insert_Area((void*)neighbor,1);
+				}
+				for (uint32 va = start + old_round; va < start + new_round; va += PAGE_SIZE) get_page((void*)va);
+		        Tree_Remove_Area(node->area,2);
+		        AllocArea *Area=(AllocArea*)alloc_block(sizeof(AllocArea));
+		        if(Area==NULL)return NULL;
+		        Area->address=start;
+		        Area->size=new_round;
+		        Tree_Insert_Area((void*)Area,2);
+		        return virtual_address;
+		    }
+		        void *new_va = kmalloc(new_size);
+		        if (new_va==NULL) return NULL;
+		        uint32 copy;
+		        if(old_size < new_size)
+		        	copy= old_size ;
+				else copy= new_size;
+		        memcpy(new_va, virtual_address, copy);
+		        kfree(virtual_address);
+		        return new_va;
+		}
+		}
+	}
 	//Comment the following line
-	panic("krealloc() invalid address...!!");
+	//panic("krealloc() invalid address...!!");
 	return NULL;
 }
 

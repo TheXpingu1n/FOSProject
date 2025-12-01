@@ -165,24 +165,31 @@ void fault_handler(struct Trapframe *tf)
 			//TODO: [PROJECT'25.GM#3] FAULT HANDLER I - #2 Check for invalid pointers
 			//(e.g. pointing to unmarked user heap page, kernel or wrong access rights),
 			//your code is here
-			//#if USE_KHEAP
-			int permissions = pt_get_page_permissions(faulted_env->env_page_directory,fault_va);
-			if (fault_va >= USER_HEAP_START && fault_va < USER_HEAP_MAX)
+#if USE_KHEAP
+			uint32 page_fault=ROUNDDOWN(fault_va,PAGE_SIZE);
+			int permissions = pt_get_page_permissions(faulted_env->env_page_directory,page_fault);
+			if(fault_va>=KERNEL_BASE)
+				env_exit();
+			if (page_fault >= USER_HEAP_START && page_fault < USER_HEAP_MAX)
 			{
+				uint32 *pt; int r = get_page_table(faulted_env->env_page_directory, page_fault, &pt);
 				if ((permissions & PERM_UHPAGE) == 0)
 					env_exit();
 			}
-			if (fault_va >= USER_LIMIT)
+			if (page_fault >= USER_LIMIT)
+				env_exit();
+			if (permissions == -1)
 				env_exit();
 			if (permissions != 0)
 			{
 				if ((permissions & PERM_USER) == 0)
 					env_exit();
-				if ((tf->tf_err & FEC_WR) && (permissions & PERM_WRITEABLE) == 0)
+				if ((permissions & PERM_PRESENT) && (permissions & PERM_WRITEABLE) == 0)
 					env_exit();
 			}
-			if (permissions == -1)
-				env_exit();
+#else
+	panic("not handled when KERN HEAP is disabled");
+#endif
 			/*============================================================================================*/
 			//#endif
 		}
@@ -254,8 +261,10 @@ void table_fault_handler(struct Env * curenv, uint32 fault_va)
  *
  * 	IMPORTANT: This function SHOULD NOT change any of the given lists
  */
+
 int get_optimal_num_faults(struct WS_List *initWorkingSet, int maxWSSize, struct PageRef_List *pageReferences)
 {
+#if USE_KHEAP
 	//TODO: [PROJECT'25.IM#1] FAULT HANDLER II - #2 get_optimal_num_faults
 	//Your code is here
 	//Comment the following line
@@ -339,13 +348,21 @@ int get_optimal_num_faults(struct WS_List *initWorkingSet, int maxWSSize, struct
 
 	kfree(activeWS);
 	return faults;
+#else
+	panic("not handled when KERN HEAP is disabled");
+#endif
 }
+
+
+// USE_KHEAP NEEDS TO BE WORKED ON WHEN IT IS 0 (JUST A PROBABILITY NOT CERTAIN)
+
 
 void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 {
 #if USE_KHEAP
 	if (isPageReplacmentAlgorithmOPTIMAL())
 	{
+
 		//TODO: [PROJECT'25.IM#1] FAULT HANDLER II - #1 Optimal Reference Stream
 		//Your code is here
 		//Comment the following line
@@ -360,7 +377,6 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 				LIST_INSERT_TAIL(&(faulted_env->ActiveList), wse);
 			}
 		}
-
 		//If page not in mem: read it
 		//else: set its present bit
 		uint32* ptr_page_table;
@@ -650,6 +666,8 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 			}
 		}
 	}
+#else
+	panic("not handled when KERN HEAP is disabled");
 #endif
 }
 

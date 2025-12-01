@@ -75,7 +75,49 @@ void test_bsd_nice_0()
 
 void test_bsd_nice_1()
 {
-	panic("not implemented");
+
+	if (firstTimeTest)
+	{
+		firstTimeTest = 0;
+		struct Env *fibEnv = env_create("bsd_fib", 500, 0, 0);
+		struct Env *fibposnEnv = env_create("bsd_fib_posn", 500, 0, 0);
+		struct Env *fibnegnEnv = env_create("bsd_fib_negn", 500, 0, 0);
+		if (fibEnv == NULL || fibposnEnv == NULL || fibnegnEnv == NULL)
+			panic("Loading programs failed\n");
+		if (fibEnv->page_WS_max_size != 500 || fibposnEnv->page_WS_max_size != 500 || fibnegnEnv->page_WS_max_size != 500)
+			panic("The programs should be initially loaded with the given working set size. fib: %d, fibposn: %d, fibnegn: %d\n", fibEnv->page_WS_max_size, fibposnEnv->page_WS_max_size, fibnegnEnv->page_WS_max_size);
+		sched_new_env(fibEnv);
+		sched_new_env(fibposnEnv);
+		sched_new_env(fibnegnEnv);
+		prog_orders[0][0] = fibnegnEnv->env_id;
+		prog_orders[1][0] = fibEnv->env_id;
+		prog_orders[2][0] = fibposnEnv->env_id;
+		cprintf("> Running... (After all running programs finish, Run the same command again.)\n");
+		execute_command("runall");
+	}
+	else
+	{
+		cprintf("> Checking...\n");
+		sched_print_all();
+		// print_order(prog_orders);
+		int i = 0;
+		struct Env *env = NULL;
+		acquire_kspinlock(&ProcessQueues.qlock);
+		{
+			//REVERSE LOOP ON EXIT LIST (to be the same as the queue order)
+			int numOfExitEnvs = LIST_SIZE(&ProcessQueues.env_exit_queue);
+			env = LIST_LAST(&ProcessQueues.env_exit_queue);
+			for (; i < numOfExitEnvs; env = LIST_PREV(env))
+				//LIST_FOREACH_R(env, &env_exit_queue)
+			{
+				if (prog_orders[i][0] != env->env_id)
+					panic("The programs' order of finishing is not correct\n");
+				i++;
+			}
+		}
+		release_kspinlock(&ProcessQueues.qlock);
+	}
+	cprintf("\nCongratulations!! test_bsd_nice_1 completed successfully.\n");
 }
 
 void test_bsd_nice_2()

@@ -105,7 +105,6 @@ void _main(void)
 
 		//wait until the 1st slave finishes the allocation & freeing operations
 		while (gettst() != 1) ;
-
 		int ID2 = sys_create_env("tf1_slave2", (myEnv->page_WS_max_size), (myEnv->SecondListSize),(myEnv->percentage_of_WS_pages_to_be_removed));
 		sys_run_env(ID2);
 
