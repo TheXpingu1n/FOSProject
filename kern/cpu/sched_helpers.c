@@ -13,7 +13,6 @@
 //void on_clock_update_WS_time_stamps();
 extern void cleanup_buffers(struct Env* e);
 //================
-
 //=================================================================================//
 //============================== QUEUE FUNCTIONS ==================================//
 //=================================================================================//
@@ -692,13 +691,38 @@ void env_set_priority(int envID, int priority)
 {
 	//TODO: [PROJECT'25.IM#4] CPU SCHEDULING - #1 env_set_priority
 	//Your code is here
+	struct Env *env ;
+	if( envid2env ( envID , &env , 0 ) == 0 ){
+		if(priority < num_of_ready_queues && priority >= 0){
+			acquire_kspinlock(&ProcessQueues.qlock);
+		if( env -> env_status == ENV_READY ){
+			if(env->priority!=priority){
+			LIST_REMOVE(&ProcessQueues.env_ready_queues[env->priority], env);
+			env->priority = priority ;
+			env->clock_ticks = 0 ;
+            enqueue(&ProcessQueues.env_ready_queues[priority], env);
+			}
+		}
+		else {
+			env->priority = priority;
+		    env->clock_ticks = 0 ;
+		}
+		release_kspinlock(&ProcessQueues.qlock);
+		}
+		}
+
+
+
 	//Comment the following line
-	panic("env_set_priority() is not implemented yet...!!");
+	//panic("env_set_priority() is not implemented yet...!!");
 }
 void sched_set_starv_thresh(uint32 starvThresh)
 {
 	//TODO: [PROJECT'25.IM#4] CPU SCHEDULING - #1 sched_set_starv_thresh
 	//Your code is here
 	//Comment the following line
-	panic("sched_set_starv_thresh() is not implemented yet...!!");
+	acquire_kspinlock(&ProcessQueues.qlock);
+	ProcessQueues.starvation_thresh_hold = starvThresh ;
+	release_kspinlock(&ProcessQueues.qlock);
+	//panic("sched_set_starv_thresh() is not implemented yet...!!");
 }
