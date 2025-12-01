@@ -283,30 +283,22 @@ void free_block(void *va)
 //===========================
 void *realloc_block(void* va, uint32 new_size)
 {
-	//TODO: [PROJECT'25.BONUS#2] KERNEL REALLOC - realloc_block
-	//Your code is here
-	if (va==NULL){
-		return alloc_block(new_size);
-	}
 
-	if(new_size==0){
-		free_block(va);
-		return NULL;
-	}
 	uint32 old_size=get_block_size(va);
 	if(old_size==0)
 			return NULL;
 	if(new_size==old_size)
 		return va;
-	void* new_ptr=alloc_block(new_size);
-	if(!new_ptr)return NULL;
+
+	void* new_va=alloc_block(new_size);
+	if(new_va==NULL)return NULL;
 	uint32 copy;
 	if(old_size<new_size)
 		copy=old_size;
 	else copy=new_size;
-	memcpy(new_ptr,va,copy);
+	memcpy(new_va,va,copy);
 	free_block(va);
-	return new_ptr;
+	return new_va;
 	//Comment the following line
 	//panic("realloc_block() Not implemented yet");
 }

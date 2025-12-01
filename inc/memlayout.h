@@ -213,6 +213,8 @@ struct FrameInfo {
 	// to this page, for frames allocated using allocate_frame.
 	// frames allocated at boot time using memory_manager.c's
 	// boot_allocate_space do not have valid reference count fields.
+	uint32 address;
+	uint32 size;
 	uint16 references;
 	struct Env *proc;
 	unsigned char isBuffered;
