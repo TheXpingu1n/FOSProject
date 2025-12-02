@@ -357,14 +357,10 @@ struct Env* fos_scheduler_PRIRR()
 	for(int i = 0; i < num_of_ready_queues; i++){
 		if(queue_size(&(ProcessQueues.env_ready_queues[i])) > 0){
 			next = dequeue(&(ProcessQueues.env_ready_queues[i]));
-			if(next != NULL){
 			next -> env_status = ENV_RUNNING ;
             next -> clock_ticks = 0;
-            if(i >= 0 && i < num_of_ready_queues){
 			kclock_set_quantum(quantums[i]);
-            }
 			break ;
-			}
 		}
 	}
 
