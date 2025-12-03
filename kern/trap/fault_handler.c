@@ -166,25 +166,23 @@ void fault_handler(struct Trapframe *tf)
 			//(e.g. pointing to unmarked user heap page, kernel or wrong access rights),
 			//your code is here
 #if USE_KHEAP
-			uint32 page_fault=ROUNDDOWN(fault_va,PAGE_SIZE);
-			int permissions = pt_get_page_permissions(faulted_env->env_page_directory,page_fault);
-			if(fault_va>=KERNEL_BASE)
+			int permissions = pt_get_page_permissions(faulted_env->env_page_directory, fault_va);
+			if(fault_va >= KERNEL_BASE)
 				env_exit();
-			if (page_fault >= USER_HEAP_START && page_fault < USER_HEAP_MAX)
+			if (fault_va >= USER_HEAP_START && fault_va < USER_HEAP_MAX)
 			{
-				uint32 *pt; int r = get_page_table(faulted_env->env_page_directory, page_fault, &pt);
 				if ((permissions & PERM_UHPAGE) == 0)
 					env_exit();
 			}
-			if (page_fault >= USER_LIMIT)
+			if (fault_va >= USER_LIMIT)
 				env_exit();
 			if (permissions == -1)
 				env_exit();
-			if (permissions != 0)
+			if (permissions != 0 && (permissions & PERM_PRESENT))
 			{
 				if ((permissions & PERM_USER) == 0)
 					env_exit();
-				if ((permissions & PERM_PRESENT) && (permissions & PERM_WRITEABLE) == 0)
+				if ((permissions & PERM_WRITEABLE) == 0)
 					env_exit();
 			}
 #else
