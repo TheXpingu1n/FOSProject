@@ -481,24 +481,40 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 				//Comment the following line
 				//panic("page_fault_handler().REPLACEMENT is not implemented yet...!!");
 				//determine victim
-				for (int i = 0; i < faulted_env->page_WS_max_size; ++i)
+//				for (int i = 0; i < faulted_env->page_WS_max_size; ++i)
+//				{
+//					int last_WS_element_perms = pt_get_page_permissions(faulted_env->env_page_directory, faulted_env->page_last_WS_element->virtual_address);
+//					if ((last_WS_element_perms & PERM_USED) == 0)
+//					{
+//						victimWSElement = faulted_env->page_last_WS_element;
+//						break;
+//					}
+//					else
+//					{
+//						pt_set_page_permissions(faulted_env->env_page_directory, faulted_env->page_last_WS_element->virtual_address, 0, PERM_USED);
+//						faulted_env->page_last_WS_element = LIST_NEXT(faulted_env->page_last_WS_element);
+//						if (faulted_env->page_last_WS_element == NULL)
+//							faulted_env->page_last_WS_element = LIST_FIRST(&(faulted_env->page_WS_list));
+//					}
+//				}
+//				if (victimWSElement == NULL)
+//					victimWSElement = faulted_env->page_last_WS_element;
+				while (1)
 				{
 					int last_WS_element_perms = pt_get_page_permissions(faulted_env->env_page_directory, faulted_env->page_last_WS_element->virtual_address);
-					if ((last_WS_element_perms & PERM_USED) == 0)
-					{
-						victimWSElement = faulted_env->page_last_WS_element;
-						break;
-					}
-					else
+					if (last_WS_element_perms &  PERM_USED)
 					{
 						pt_set_page_permissions(faulted_env->env_page_directory, faulted_env->page_last_WS_element->virtual_address, 0, PERM_USED);
 						faulted_env->page_last_WS_element = LIST_NEXT(faulted_env->page_last_WS_element);
 						if (faulted_env->page_last_WS_element == NULL)
 							faulted_env->page_last_WS_element = LIST_FIRST(&(faulted_env->page_WS_list));
 					}
+					else
+					{
+						victimWSElement = faulted_env->page_last_WS_element;
+						break;
+					}
 				}
-				if (victimWSElement == NULL)
-					victimWSElement = faulted_env->page_last_WS_element;
 
 				//remove victim page from frame, if modified: update page file
 				uint32* ptr_page_table;
