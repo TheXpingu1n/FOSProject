@@ -620,7 +620,7 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 					}
 					if(found)
 						break;
-					//for insurance
+					//for insurance to make sure that we are in the same element we started with
 					victimWSElement = faulted_env->page_last_WS_element;
 					//try 2
 					for (int i = 0; i < wsmax; ++i)
@@ -644,11 +644,12 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 								victimWSElement = LIST_FIRST(&(faulted_env->page_WS_list));
 						}
 				}
-				//know it is modified or not
+				//optimised this as no need for redundant calls if i already have perms from above
 				// int perms = pt_get_page_permissions(faulted_env->env_page_directory,victimWSElement->virtual_address);
 				uint32* ptr_page_table;
 				struct FrameInfo *frame = get_frame_info(faulted_env->env_page_directory,victimWSElement->virtual_address,&ptr_page_table);
 				int update_ret;
+				//know it is modified or not
 				if(perms & PERM_MODIFIED)
 				{
 					update_ret = pf_update_env_page(faulted_env,victimWSElement->virtual_address,frame);

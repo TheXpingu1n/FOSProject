@@ -210,7 +210,7 @@ void __free_user_mem_with_buffering(struct Env* e, uint32 virtual_address, uint3
 void move_user_mem(struct Env* e, uint32 src_virtual_address, uint32 dst_virtual_address, uint32 size)
 {
 	//panic("move_user_mem() is not implemented yet...!!");
-	uint32 pages=ROUNDUP(size,PAGE_SIZE)/PAGE_SIZE;
+	/**uint32 pages=ROUNDUP(size,PAGE_SIZE)/PAGE_SIZE;
 	uint32 s_base =ROUNDDOWN(src_virtual_address,PAGE_SIZE);
 	uint32 d_base =ROUNDDOWN(dst_virtual_address,PAGE_SIZE);
 	struct FrameInfo*dst_fis[pages];
@@ -310,7 +310,7 @@ void move_user_mem(struct Env* e, uint32 src_virtual_address, uint32 dst_virtual
 	        }
 	    }
 	    tlbflush();
-	    return ;
+	    return ;**/
 }
 
 //=================================================================================//
