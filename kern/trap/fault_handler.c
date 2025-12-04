@@ -358,6 +358,10 @@ int get_optimal_num_faults(struct WS_List *initWorkingSet, int maxWSSize, struct
 
 void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 {
+	//cprintf("FAULT: VA=%x, CurrentWS=%d, MaxWS=%d\n",
+	  //      fault_va, LIST_SIZE(&(faulted_env->page_WS_list)), faulted_env->page_WS_max_size);
+	//if(faulted_env->page_WS_max_size == 1)
+	//	env_exit();
 #if USE_KHEAP
 	if (isPageReplacmentAlgorithmOPTIMAL())
 	{
@@ -531,6 +535,7 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 				//TODO: [PROJECT'25.IM#6] FAULT HANDLER II - #2 LRU Aging Replacement
 				//Your code is here
 				//Comment the following line
+				//cprintf("LRU IS USED! \n");
 				struct WorkingSetElement* ws_iter;
 				unsigned int age = UINT_MAX;
 				LIST_FOREACH_SAFE(ws_iter,&(faulted_env->page_WS_list), WorkingSetElement)
@@ -539,22 +544,29 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 					{
 						age = ws_iter->time_stamp;
 						victimWSElement = ws_iter;
+						if(age == 0)
+							break;
 					}
 				}
-				int perms = pt_get_page_permissions(faulted_env->env_page_directory,victimWSElement->virtual_address);
+				//trying to cache everything as possible to avoid many memory accesses which can make it slow
+				// in stress tests!
+
+				uint32 vicva = victimWSElement->virtual_address;
+				//int perms = pt_get_page_permissions(faulted_env->env_page_directory,vicva);
 				uint32* ptr_page_table;
-				struct FrameInfo *frame = get_frame_info(faulted_env->env_page_directory,victimWSElement->virtual_address,&ptr_page_table);
+				struct FrameInfo *frame = get_frame_info(faulted_env->env_page_directory,vicva,&ptr_page_table);
 				int update_ret;
-				if(perms & PERM_MODIFIED)
+				// didn't use pt_get_page permissions for optimization as i will access memory for additional 2 times (i think)
+				if(ptr_page_table[PTX(vicva)] & PERM_MODIFIED)
 				{
-					update_ret = pf_update_env_page(faulted_env,victimWSElement->virtual_address,frame);
+					update_ret = pf_update_env_page(faulted_env,vicva,frame);
 					if(update_ret == E_NO_PAGE_FILE_SPACE)
 					{
 						panic("el imamo ali bel full space bashrrr");
 					}
 				}
 
-			    unmap_frame(faulted_env->env_page_directory,victimWSElement->virtual_address);
+			    unmap_frame(faulted_env->env_page_directory,vicva);
 
 				// now it is time for reading to memory
 				struct FrameInfo *new_frame = NULL;
@@ -571,6 +583,7 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 				}
 				victimWSElement->virtual_address = ROUNDDOWN(fault_va, PAGE_SIZE);
 				//struct WorkingSetElement* wse = env_page_ws_list_create_element(faulted_env, fault_va);
+				// a bit in case there is no ticks updated the used bit (page fault after another page fault)
 				victimWSElement->time_stamp = 0x80000000;
 				//pt_set_page_permissions(faulted_env->env_page_directory,victimWSElement->virtual_address,PERM_USED,0);
 
@@ -582,33 +595,37 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 				//Your code is here
 				//Comment the following line
 				bool found = 0;
+				int wsmax = faulted_env->page_WS_max_size;
+				int perms;
 				while(found == 0)
 				{
 					victimWSElement = faulted_env->page_last_WS_element;
 					//try 1
-					for (int i = 0; i < faulted_env->page_WS_max_size; ++i)
+					for (int i = 0; i < wsmax; ++i)
 					{
-						int perms = pt_get_page_permissions(faulted_env->env_page_directory,victimWSElement->virtual_address);
+						perms = pt_get_page_permissions(faulted_env->env_page_directory,victimWSElement->virtual_address);
 						if(perms == -1)
 							panic("ela der3 al OS shabab elclock elgomhory");
-						if(((perms & PERM_USED) == 0) && ((perms & PERM_MODIFIED) == 0))
+						if((perms & (PERM_USED | PERM_MODIFIED)) == 0)
 						{
 							found = 1;
 							break;
 						}
 
 						victimWSElement = LIST_NEXT(victimWSElement);
-						uint32 newWSsize = LIST_SIZE(&(faulted_env->page_WS_list));
+						//uint32 newWSsize = LIST_SIZE(&(faulted_env->page_WS_list));
 						//&& newWSsize == faulted_env->page_WS_max_size
 						if(victimWSElement == NULL)
 							victimWSElement = LIST_FIRST(&(faulted_env->page_WS_list));
 					}
 					if(found)
 						break;
+					//for insurance
+					victimWSElement = faulted_env->page_last_WS_element;
 					//try 2
-					for (int i = 0; i < faulted_env->page_WS_max_size; ++i)
+					for (int i = 0; i < wsmax; ++i)
 						{
-							int perms = pt_get_page_permissions(faulted_env->env_page_directory,victimWSElement->virtual_address);
+							 perms = pt_get_page_permissions(faulted_env->env_page_directory,victimWSElement->virtual_address);
 							if(perms == -1)
 								panic("ela der3 al OS shabab elclock elgomhory");
 							if(((perms & PERM_USED) == 0))
@@ -616,16 +633,19 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 									found = 1;
 									break;
 							}
-							pt_set_page_permissions(faulted_env->env_page_directory,victimWSElement->virtual_address,0,PERM_USED);
+							else
+							{
+								pt_set_page_permissions(faulted_env->env_page_directory,victimWSElement->virtual_address,0,PERM_USED);
+							}
 							victimWSElement = LIST_NEXT(victimWSElement);
-							uint32 newWSsize = LIST_SIZE(&(faulted_env->page_WS_list));
+						//	uint32 newWSsize = LIST_SIZE(&(faulted_env->page_WS_list));
 							//&& newWSsize == faulted_env->page_WS_max_size
 							if(victimWSElement == NULL)
 								victimWSElement = LIST_FIRST(&(faulted_env->page_WS_list));
 						}
 				}
 				//know it is modified or not
-				int perms = pt_get_page_permissions(faulted_env->env_page_directory,victimWSElement->virtual_address);
+				// int perms = pt_get_page_permissions(faulted_env->env_page_directory,victimWSElement->virtual_address);
 				uint32* ptr_page_table;
 				struct FrameInfo *frame = get_frame_info(faulted_env->env_page_directory,victimWSElement->virtual_address,&ptr_page_table);
 				int update_ret;
@@ -655,7 +675,7 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 				}
 				victimWSElement->virtual_address = ROUNDDOWN(fault_va, PAGE_SIZE);
 				faulted_env->page_last_WS_element = LIST_NEXT(victimWSElement);
-				uint32 newWSsize = LIST_SIZE(&(faulted_env->page_WS_list));
+				//uint32 newWSsize = LIST_SIZE(&(faulted_env->page_WS_list));
 				//&& newWSsize == faulted_env->page_WS_max_size
 				if (faulted_env->page_last_WS_element == NULL)
 					faulted_env->page_last_WS_element = LIST_FIRST(&(faulted_env->page_WS_list));
