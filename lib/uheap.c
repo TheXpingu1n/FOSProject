@@ -1049,22 +1049,15 @@ void* sget(int32 ownerEnvID, char *sharedVarName)
 	uint32 alloc_end = alloc_start + rounded;
 
 	uint32 left_size = 0;
-	if (alloc_start > block_start)
-		left_size = alloc_start - block_start;
+	if (alloc_start > block_start) left_size = alloc_start - block_start;
 
 	uint32 right_size = 0;
-	if (alloc_end < block_end)
-		right_size = block_end - alloc_end;
+	if (alloc_end < block_end) right_size = block_end - alloc_end;
 
 	Free_Free_Area_Item(block);
 
-	if (left_size > 0) {
-		Insert_Area(block_start, left_size);
-	}
-
-	if (right_size > 0) {
-		Insert_Area(alloc_end, right_size);
-	}
+	if (left_size > 0) Insert_Area(block_start, left_size);
+	if (right_size > 0) Insert_Area(alloc_end, right_size);
 
 	int shr = sys_get_shared_object(ownerEnvID, sharedVarName, (void*)alloc_start);
 
