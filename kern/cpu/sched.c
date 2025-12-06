@@ -231,8 +231,8 @@ void sched_init_PRIRR(uint8 numOfPriorities, uint8 quantum, uint32 starvThresh)
 		if ( numOfPriorities > 0  ){
 			ProcessQueues.env_ready_queues = (struct Env_Queue*) kmalloc(numOfPriorities * sizeof(struct Env_Queue));
 			if (ProcessQueues.env_ready_queues){
-			num_of_ready_queues = numOfPriorities ;
 			acquire_kspinlock(&ProcessQueues.qlock);
+			num_of_ready_queues = numOfPriorities ;
 			for (int i = 0 ; i < numOfPriorities ; ++i) {
 				  init_queue(&ProcessQueues.env_ready_queues[i]);
 			}

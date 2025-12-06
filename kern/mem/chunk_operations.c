@@ -165,7 +165,7 @@ void allocate_user_mem(struct Env* e, uint32 virtual_address, uint32 size)
 		if(pt==NULL){
 			create_page_table(e->env_page_directory,va);
 		}
-		pt_set_page_permissions(e->env_page_directory,va,PERM_UHPAGE|PERM_USER,PERM_PRESENT);
+		pt_set_page_permissions(e->env_page_directory,va,PERM_UHPAGE|PERM_USER,0);
 	}
 	return;
 }
@@ -187,7 +187,7 @@ void free_user_mem(struct Env* e, uint32 virtual_address, uint32 size)
 		return;
 	uint32 start=ROUNDDOWN(virtual_address,PAGE_SIZE);uint32 end=start+ROUNDUP(size,PAGE_SIZE);
 	for(uint32 va=start;va<end;va+=PAGE_SIZE){
-		pt_set_page_permissions(e->env_page_directory,va,0,PERM_UHPAGE|PERM_USER|PERM_PRESENT);
+		pt_set_page_permissions(e->env_page_directory,va,0,PERM_UHPAGE|PERM_USER);
 		env_page_ws_invalidate(e, va);
 		pf_remove_env_page(e,va);
 
@@ -210,107 +210,10 @@ void __free_user_mem_with_buffering(struct Env* e, uint32 virtual_address, uint3
 void move_user_mem(struct Env* e, uint32 src_virtual_address, uint32 dst_virtual_address, uint32 size)
 {
 	//panic("move_user_mem() is not implemented yet...!!");
-	/**uint32 pages=ROUNDUP(size,PAGE_SIZE)/PAGE_SIZE;
-	uint32 s_base =ROUNDDOWN(src_virtual_address,PAGE_SIZE);
-	uint32 d_base =ROUNDDOWN(dst_virtual_address,PAGE_SIZE);
-	struct FrameInfo*dst_fis[pages];
-	for(uint32 i=0;i<pages;i++){
-		uint32 srcp=s_base+(i*PAGE_SIZE);
-		uint32 destp=d_base +(i*PAGE_SIZE);
-		uint32*tmp=NULL;
-		struct FrameInfo*srcf=get_frame_info(e->env_page_directory,srcp,&tmp);
-		if(srcf==NULL){
-			if(pf_read_env_page(e,(void*)srcp)<0){
-				for (uint32 j = 0; j < pages; ++j)
-				{
-					uint32 d_page = d_base + j * PAGE_SIZE;
-				    uint32 *pt2 = NULL;
-				    struct FrameInfo *dst_fi = get_frame_info(e->env_page_directory, d_page, &pt2);
-				    if (dst_fi) {
-				    	pt_set_page_permissions(e->env_page_directory, d_page, 0, PERM_UHPAGE | PERM_USER | PERM_PRESENT);
-				        env_page_ws_invalidate(e, d_page);
-				        pf_remove_env_page(e, d_page);
-				        free_frame(dst_fi);
-				    }
-				}
-				tlbflush();
-				return ;
-			}
-		}
-		uint32*src_pt=NULL;
-		struct FrameInfo *src_fi = get_frame_info(e->env_page_directory, srcp, &src_pt);
-		if (!src_fi)
-		{
-			for (uint32 j = 0; j < pages; ++j)
-			{
-				uint32 d_page = d_base + j * PAGE_SIZE;
-				uint32 *pt2 = NULL;
-				struct FrameInfo *dst_fi = get_frame_info(e->env_page_directory, d_page, &pt2);
-				if (dst_fi)
-				{
-					pt_set_page_permissions(e->env_page_directory, d_page, 0, PERM_UHPAGE | PERM_USER | PERM_PRESENT);
-					env_page_ws_invalidate(e, d_page);
-					pf_remove_env_page(e, d_page);
-					free_frame(dst_fi);
-				}
-			}
-			tlbflush();
-			return ;
-		 }
-		  uint32 src_pte = src_pt[PTX(srcp)];
-		  uint32 perms = src_pte & 0x00000FFF;
-		  struct FrameInfo *dst_fi = NULL;
-		  if (allocate_frame(&dst_fi) != 0) {
-			  for (uint32 j = 0; j < pages; ++j) {
-			          uint32 d_page = d_base + j * PAGE_SIZE;
-			          uint32 *pt2 = NULL;
-			          struct FrameInfo *dst_fi = get_frame_info(e->env_page_directory, d_page, &pt2);
-			          if (dst_fi) {
-			              pt_set_page_permissions(e->env_page_directory, d_page, 0, PERM_UHPAGE | PERM_USER | PERM_PRESENT);
-			              env_page_ws_invalidate(e, d_page);
-			              pf_remove_env_page(e, d_page);
-			              free_frame(dst_fi);
-			          }
-			      }
-			      tlbflush();
-			      return ;
-		  }
-		  if (map_frame(e->env_page_directory, dst_fi, destp, perms | PERM_PRESENT) != 0) {
-			  // mapping failed -> free the frame and rollback
-		       free_frame(dst_fi);
-		       for (uint32 j = 0; j < pages; ++j) {
-		               uint32 d_page = d_base + j * PAGE_SIZE;
-		               uint32 *pt2 = NULL;
-		               struct FrameInfo *dst_fi = get_frame_info(e->env_page_directory, d_page, &pt2);
-		               if (dst_fi) {
-		                   // unmap and free
-		                   pt_set_page_permissions(e->env_page_directory, d_page, 0, PERM_UHPAGE | PERM_USER | PERM_PRESENT);
-		                   env_page_ws_invalidate(e, d_page);
-		                   pf_remove_env_page(e, d_page);
-		                   free_frame(dst_fi);
-		               }
-		           }
-		           tlbflush();
-		           return ;
-		   }
-	        memcpy((void*)destp, (void*)srcp, PAGE_SIZE);
-	}
-	  for (uint32 i = 0; i < pages; ++i) {
-	        uint32 s_page = s_base + i * PAGE_SIZE;
 
-	        uint32 *pt = NULL;
-	        struct FrameInfo *fi = get_frame_info(e->env_page_directory, s_page, &pt);
-	        if (fi) {
-	            // remove mapping and free frame
-	            // Use the same method your free_user_mem used:
-	            pt_set_page_permissions(e->env_page_directory, s_page, 0, PERM_UHPAGE | PERM_USER | PERM_PRESENT);
-	            env_page_ws_invalidate(e, s_page);   // if you maintain working set
-	            pf_remove_env_page(e, s_page);        // remove any page-file entry if needed
-	            free_frame(fi);
-	        }
-	    }
-	    tlbflush();
-	    return ;**/
+	        memcpy((void*)dst_virtual_address, (void*)src_virtual_address, size);
+
+
 }
 
 //=================================================================================//

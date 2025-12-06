@@ -120,10 +120,7 @@ struct Share* alloc_share(int32 ownerID, char* shareName, uint32 size, uint8 isW
 	struct Share *shared = kmalloc(sizeof(struct Share));
 	if (shared == NULL) return NULL;
 
-	uint8 *p = (uint8*) shared;
-	for (uint32 i = 0; i < sizeof(struct Share); ++i)
-	    p[i] = 0;
-
+	memset(shared,0,sizeof(struct Share));
 
 	shared->ownerID = ownerID;
 	shared->size = (int)size;
