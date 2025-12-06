@@ -110,13 +110,21 @@ struct Share* alloc_share(int32 ownerID, char* shareName, uint32 size, uint8 isW
 	//Your code is here
 	//Comment the following line
 	//panic("alloc_share() is not implemented yet...!!");
+
 	if (shareName == NULL) return NULL;
-	uint32 pagesNum = ROUNDUP(size, PAGE_SIZE) / PAGE_SIZE;
+	uint32 pages_count = ROUNDUP(size, PAGE_SIZE) / PAGE_SIZE;
+
 	// handle zero case for size>0
-	if (pagesNum ==0) pagesNum = 1;
+	if (pages_count ==0) pages_count = 1;
+
 	struct Share *shared = kmalloc(sizeof(struct Share));
 	if (shared == NULL) return NULL;
-	memset(shared, 0, sizeof(struct Share));
+
+	uint8 *p = (uint8*) shared;
+	for (uint32 i = 0; i < sizeof(struct Share); ++i)
+	    p[i] = 0;
+
+
 	shared->ownerID = ownerID;
 	shared->size = (int)size;
 	shared->isWritable = (uint8) isWritable;
@@ -126,14 +134,14 @@ struct Share* alloc_share(int32 ownerID, char* shareName, uint32 size, uint8 isW
 	shared->name[sizeof(shared->name) -1] = '\0';
 
 	shared->ID = 0;
-	shared->framesStorage = kmalloc (pagesNum * sizeof(struct FrameInfo*));
+	shared->framesStorage = kmalloc (pages_count * sizeof(struct FrameInfo*));
 
 	if (shared->framesStorage == NULL)
 	{
 		kfree(shared);
 		return NULL;
 	}
-	for(uint32 i = 0; i<pagesNum ; ++i)
+	for(uint32 i = 0; i<pages_count ; ++i)
 		shared->framesStorage[i] = NULL;
 	return shared;
 #else
@@ -167,10 +175,9 @@ int create_shared_object(int32 ownerID, char* shareName, uint32 size, uint8 isWr
 	if (shareName == NULL || virtual_address == NULL || size == 0)
 		return E_NO_SHARE;
 
-	uint32 numPages = ROUNDUP(size, PAGE_SIZE) / PAGE_SIZE;
-	if (numPages == 0) numPages = 1;
+	uint32 pages_count = ROUNDUP(size, PAGE_SIZE) / PAGE_SIZE;
+	if (pages_count == 0) pages_count = 1;
 
-	/* quick race-safe existence check */
 	acquire_kspinlock(&AllShares.shareslock);
 	struct Share * exists = find_share(ownerID, shareName);
 	if (exists) {
@@ -179,46 +186,45 @@ int create_shared_object(int32 ownerID, char* shareName, uint32 size, uint8 isWr
 	}
 	release_kspinlock(&AllShares.shareslock);
 
-	/* allocate the shared structure */
 	struct Share * shared = alloc_share(ownerID, shareName, size, isWritable);
 	if (!shared) return E_NO_SHARE;
 
-	/* resolve owner env (needed for mapping) */
 	struct Env *owner_env = NULL;
+
 	if (envid2env(ownerID, &owner_env, 0) < 0) {
-		/* cleanup */
+
 		if (shared->framesStorage) kfree(shared->framesStorage);
+
 		kfree(shared);
 		return E_NO_SHARE;
 	}
 
-		/* allocate frames and map them into the owner's page directory */
-	uint32 allocated_count = 0;
-	int failed = 0;
-	for (uint32 i = 0; i < numPages; ++i) {
+	uint32 alloc_count = 0;
+	int f = 0;
+	for (uint32 i = 0; i < pages_count; ++i) {
 		struct FrameInfo *frame = NULL;
 		int alloc_ret = allocate_frame(&frame);
-		if (alloc_ret != 0 || frame == NULL) {
-			failed = 1;
+		if (frame == NULL || alloc_ret != 0) {
+			f = 1;
 			break;
 		}
 		shared->framesStorage[i] = frame;
-		allocated_count++;
+		alloc_count++;
 
-		uint32 va_page = ROUNDDOWN((uint32) virtual_address, PAGE_SIZE) + (i * PAGE_SIZE);
 		uint32 perms = PERM_USER | PERM_PRESENT | PERM_WRITEABLE;
+		uint32 va_page = ROUNDDOWN((uint32) virtual_address, PAGE_SIZE) + (i * PAGE_SIZE);
+
 		int map_ret = map_frame(owner_env->env_page_directory, frame, va_page, perms);
 		if (map_ret != 0) {
-			failed = 1;
+			f = 1;
 			break;
 		}
 	}
 
-	/* if anything failed, rollback allocated+mapped frames and free shared */
-	if (failed) {
-		for (uint32 j = 0; j < allocated_count; ++j) {
+	if (f) {
+		for (uint32 j = 0; j < alloc_count; ++j) {
 			uint32 va_page = ROUNDDOWN((uint32) virtual_address, PAGE_SIZE) + (j * PAGE_SIZE);
-			/* unmap in owner directory (safe even if mapping partially done) */
+
 			unmap_frame(owner_env->env_page_directory, va_page);
 
 			if (shared->framesStorage[j]) {
@@ -235,14 +241,12 @@ int create_shared_object(int32 ownerID, char* shareName, uint32 size, uint8 isWr
 		return E_NO_SHARE;
 	}
 
-	/* double-check existence under lock (race) and insert */
 	acquire_kspinlock(&AllShares.shareslock);
 	exists = find_share(ownerID, shareName);
 	if (exists) {
-		/* another thread created it in the meantime -> rollback similarly */
 		release_kspinlock(&AllShares.shareslock);
 
-		for (uint32 j = 0; j < numPages; ++j) {
+		for (uint32 j = 0; j < pages_count; ++j) {
 			uint32 va_page = ROUNDDOWN((uint32) virtual_address, PAGE_SIZE) + (j * PAGE_SIZE);
 			unmap_frame(owner_env->env_page_directory, va_page);
 
@@ -261,8 +265,8 @@ int create_shared_object(int32 ownerID, char* shareName, uint32 size, uint8 isWr
 		return E_SHARED_MEM_EXISTS;
 	}
 
-	/* insert into global list and set ID */
 	LIST_INSERT_HEAD(&AllShares.shares_list, shared);
+
 	shared->ID = (int32)((uint32) virtual_address & 0x7FFFFFFF);
 	release_kspinlock(&AllShares.shareslock);
 
@@ -288,82 +292,55 @@ int get_shared_object(int32 ownerID, char* shareName, void *startVA)
 	//panic("get_shared_object() is not implemented yet...!!");
 
 	 struct Env* caller = get_cpu_proc();
-	 if (!caller || !shareName || !startVA) return E_SHARED_MEM_NOT_EXISTS;
-	 /* find share under lock */
+	 if (caller == NULL || shareName == NULL || startVA == NULL) return E_SHARED_MEM_NOT_EXISTS;
+
 	 acquire_kspinlock(&AllShares.shareslock);
-	 struct Share *sh = find_share(ownerID, shareName);
-	 if (!sh) { release_kspinlock(&AllShares.shareslock); return E_SHARED_MEM_NOT_EXISTS; }
-	 sh->references++;
+	 struct Share *shared = find_share(ownerID, shareName);
+
+	 if (!shared) {
+		 release_kspinlock(&AllShares.shareslock);
+		 return E_SHARED_MEM_NOT_EXISTS;
+	 }
+
+	 shared->references++;
 	 release_kspinlock(&AllShares.shareslock);
 
-	 uint32 pages = ROUNDUP(sh->size, PAGE_SIZE) / PAGE_SIZE;
-	 if (pages == 0) pages = 1;
+	 uint32 pages_count = ROUNDUP(shared->size, PAGE_SIZE) / PAGE_SIZE;
+	 if (pages_count == 0) pages_count = 1;
+
 	 uint32 base = ROUNDDOWN((uint32)startVA, PAGE_SIZE);
 
-	 for (uint32 i = 0; i < pages; ++i) {
-		 struct FrameInfo *f = sh->framesStorage[i];
+	 for (uint32 i = 0; i < pages_count; ++i) {
+		 struct FrameInfo *f = shared->framesStorage[i];
 	      if (!f) {
-	    	  /* unexpected; rollback refs */
+
 	    	  acquire_kspinlock(&AllShares.shareslock);
-	          if (sh->references) sh->references--;
+	          if (shared->references) shared->references--;
 	          release_kspinlock(&AllShares.shareslock);
 	          return E_NO_SHARE;
 	      }
-	      uint32 va = base + i * PAGE_SIZE;
 
 	      uint32 perms = PERM_USER | PERM_PRESENT;
-	      if (sh->isWritable) perms |= PERM_WRITEABLE;
+	      uint32 va = base + i * PAGE_SIZE;
+
+	      if (shared->isWritable) perms |= PERM_WRITEABLE;
 
 	      if (map_frame(caller->env_page_directory, f, va, perms) != 0) {
-	             /* rollback mapped pages so far */
-	      for (uint32 j = 0; j < i; ++j) unmap_frame(caller->env_page_directory, base + j * PAGE_SIZE);
-	      acquire_kspinlock(&AllShares.shareslock);
-	      if (sh->references) sh->references--;
-	      release_kspinlock(&AllShares.shareslock);
-	      return E_NO_SHARE;
+			  for (uint32 j = 0; j < i; ++j)
+				  unmap_frame(caller->env_page_directory, base + j * PAGE_SIZE);
+
+			  acquire_kspinlock(&AllShares.shareslock);
+
+			  if (shared->references) shared->references--;
+
+			  release_kspinlock(&AllShares.shareslock);
+			  return E_NO_SHARE;
 	   }
 	 }
 
 	 tlbflush();
 	 return (int)((uint32)startVA & 0x7FFFFFFF);
 
-
-	 //		if (!frame)
-	 //		{
-	 //			cprintf("[SHARED][ERROR] get_shared_object: missing frame i=%u\n", i);
-	 //			goto MAP_FAIL;
-	 //		}
-	 //
-	 //
-	 //		int r = map_frame(myenv->env_page_directory, frame, va, perms);
-	 //		if (r != 0)
-	 //		{
-	 //			cprintf("[SHARED][ERROR] get_shared_object: map_frame failed i=%u va=0x%x r=%d\n", i, va_page, r);
-	 //			goto MAP_FAIL;
-	 //		}
-	 //
-	 //		cprintf("[SHARED] get_shared_object: mapped frame %u at va=0x%x\n", i, va_page);
-	 //	}
-	 //
-	 //	cprintf("[SHARED] get_shared_object: success owner=%d name=%s -> va=0x%x ID=%d\n", ownerID, shareName, (uint32)virtual_address, shared->ID);
-	 //	tlbflush();
-	 //	return shared->ID;
-	 //
-	 //
-	 //	MAP_FAIL:
-	 //	{
-	 //		for(uint32 j =0 ; j<i ; ++j)
-	 //		{
-	 //			uint32 va_page = base_va + j*PAGE_SIZE;
-	 //			unmap_frame(myenv->env_page_directory, va_page);
-	 //		}
-	 //	}
-	 //
-	 //	acquire_kspinlock(&AllShares.shareslock);
-	 //	if (shared->references> 0) shared->references--;
-	 //	release_kspinlock(&AllShares.shareslock);
-	 //
-	 //	return E_NO_SHARE;
 	// 	This function should share the required object in the heap of the current environment
 	//	starting from the given virtual_address with the specified permissions of the object: read_only/writable
 	// 	and return the ShareObjectID
@@ -374,6 +351,7 @@ int get_shared_object(int32 ownerID, char* shareName, void *startVA)
 	panic("not handled when KERN HEAP is disabled");
 #endif
 }
+
 
 //==================================================================================//
 //============================== BONUS FUNCTIONS ===================================//
@@ -401,8 +379,8 @@ void free_share(struct Share* ptrShare)
 
 	if (ptrShare->framesStorage)
 	{
-		uint32 pagesNum = ROUNDUP(ptrShare->size, PAGE_SIZE)/PAGE_SIZE;
-		for(uint32 i = 0; i< pagesNum; ++i)
+		uint32 pages_count = ROUNDUP(ptrShare->size, PAGE_SIZE)/PAGE_SIZE;
+		for(uint32 i = 0; i< pages_count; ++i)
 		{
 			struct FrameInfo *frame = ptrShare->framesStorage[i];
 			if (frame)
@@ -440,18 +418,19 @@ int delete_shared_object(int32 sharedObjectID, void *startVA)
 	//panic("delete_shared_object() is not implemented yet...!!");
 
 	struct Env* myenv = get_cpu_proc(); //The calling environment
-	if (!myenv || !startVA) return E_SHARED_MEM_NOT_EXISTS;
+
+	if (myenv == NULL || startVA == NULL) return E_SHARED_MEM_NOT_EXISTS;
 
 	struct Share * shared = NULL;
 
 	acquire_kspinlock(&AllShares.shareslock);
 	struct Share * cur;
 
-	LIST_FOREACH_SAFE(cur, &AllShares.shares_list, Share)
+	LIST_FOREACH_SAFE(shared, &AllShares.shares_list, Share)
 	{
-		if (cur->ID == sharedObjectID)
+		if (shared->ID == sharedObjectID)
 		{
-			shared = cur;
+			shared->references++;
 			break;
 		}
 	}
@@ -461,30 +440,31 @@ int delete_shared_object(int32 sharedObjectID, void *startVA)
 		return E_SHARED_MEM_NOT_EXISTS;
 	}
 
-	shared->references++;
+	//shared->references++;
 	release_kspinlock(&AllShares.shareslock);
 
 
-	uint32 pagesNum = ROUNDUP(shared->size, PAGE_SIZE)/PAGE_SIZE;
+	uint32 pages_count = ROUNDUP((uint32)shared->size, PAGE_SIZE)/PAGE_SIZE;
+	if (pages_count==0) pages_count =1;
+
 	uint32 base_va = ROUNDDOWN((uint32)startVA, PAGE_SIZE);
 
-	for(uint32 i = 0 ; i< pagesNum; ++i)
+	for(uint32 i = 0 ; i< pages_count; ++i)
 	{
-		uint32 va_page = (base_va+ i*PAGE_SIZE);
+		uint32 va_page = base_va + i*PAGE_SIZE;
 		unmap_frame(myenv->env_page_directory, va_page);
 	}
 
 	tlbflush();
-
+	int rem;
 	acquire_kspinlock(&AllShares.shareslock);
-	if (shared->references> 0) shared->references--;
+	if (shared->references>= 2) shared->references-=2;
+	else if(shared->references == 1) shared->references=0;
 
-	if (shared->references == 0)
-	{
-		release_kspinlock(&AllShares.shareslock);
-		free_share(shared);
-	}
-	else release_kspinlock(&AllShares.shareslock);
+	rem = shared->references;
+	release_kspinlock(&AllShares.shareslock);
+
+	if (rem == 0) free_share(shared);
 
 	return 0;
 
