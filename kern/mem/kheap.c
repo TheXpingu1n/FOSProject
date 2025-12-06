@@ -230,10 +230,6 @@ static void* AVL(void *node,int b){
 	return NULL;
 }
 
-
-
-
-
 static void* Find_Node(void *r, uint32 key,int b){
 	if(b==0){
 		SizeNode *cur = (SizeNode*)r;
@@ -416,9 +412,6 @@ static void* Creat_Node( void *a,int b){
 	return NULL;
 }
 
-
-
-
 static void Tree_Insert_Area(void *a,int b){
 	if(b==0){
 		FreeArea*Area=(FreeArea*)a;
@@ -585,9 +578,6 @@ static void* Tree_Find_Next_Addr(uint32 address,bool b){
 	return NULL;
 }
 
-
-
-
 static void Insert_Area(uint32 address,uint32 size)
  {
 	if(size==0) return;
@@ -637,10 +627,6 @@ static void Insert_Area(uint32 address,uint32 size)
 	return;
  }
 
-
-
-
-
 void kheap_init()
 { //==================================================================================
 	//DON'T CHANGE THESE LINES==========================================================
@@ -679,7 +665,6 @@ void return_page(void* va) {
 //
 //===================================
 //===================================
-
 
 static int Heap_Up(uint32 bytes)
 {
@@ -721,7 +706,10 @@ void* kmalloc(unsigned int size)
 		if (!block)
 			return NULL;
 	}
-	else{ uint32 address=block->address; for(uint32 VA=address;VA<address+rounded;VA+=PAGE_SIZE) { get_page((void*)VA); } }
+	else{
+		uint32 address=block->address;
+		for(uint32 VA=address;VA<address+rounded;VA+=PAGE_SIZE) { get_page((void*)VA); }
+	}
 	AllocAddressNode *n=( AllocAddressNode*)Find_Node((void*)AllocAddressRoot,block->address,2);
 	if(n!=NULL)return NULL;
 
@@ -791,8 +779,8 @@ void kfree(void* virtual_address)
 	//Your code is here
 	uint32 virtual=ROUNDDOWN((uint32)virtual_address,PAGE_SIZE);
 	if(virtual_address==NULL)
-		return;
-	if(virtual>=KERNEL_HEAP_START&&virtual<dynAllocEnd){
+		panic("VA is null \n");
+	if(virtual>=dynAllocStart&&virtual<dynAllocEnd){
 		free_block(virtual_address);
 		return;
 	}
@@ -813,7 +801,7 @@ void kfree(void* virtual_address)
 		}
 	}
 	//Comment the following line
-	//panic("kfree(): Invalid Address!!");
+	panic("kfree(): Invalid Address!!");
 }
 
 //=================================
@@ -883,33 +871,34 @@ void *krealloc(void *virtual_address, uint32 new_size)
 	//TODO: [PROJECT'25.BONUS#2] KERNEL REALLOC - krealloc
 	//Your code is here
 	uint32 virtual=(uint32)virtual_address;
-	if(virtual_address==NULL){
+	if(virtual_address==NULL)
+	{
 		if(new_size==0)
-			return NULL;
+			panic("no size and no address \n");
 		return kmalloc(new_size);
 	}
-	if(new_size==0){
+	if(new_size==0)
+	{
 		kfree(virtual_address);
 		return NULL;
 	}
 
-
-	if((virtual>=KERNEL_HEAP_START && virtual<dynAllocEnd))
+	if((virtual>=dynAllocStart && virtual<dynAllocEnd))
 	{
 		uint32 old_size=get_block_size(virtual_address);
-			if(old_size==0)
-				return NULL;
-		if(new_size>DYN_ALLOC_MAX_BLOCK_SIZE){
+		if(old_size==0)
+			return NULL;
+		if(new_size>DYN_ALLOC_MAX_BLOCK_SIZE)
+		{
 			void* new_va=kmalloc(new_size);
 			if(new_va==NULL)
 				return NULL;
 			memcpy(new_va,virtual_address,old_size);
 			free_block(virtual_address);
 			return new_va;
-			}
+		}
 		return realloc_block(virtual_address,new_size);
 	}
-
 
 	if(virtual>=kheapPageAllocStart&&virtual<kheapPageAllocBreak)
 	{
@@ -921,6 +910,7 @@ void *krealloc(void *virtual_address, uint32 new_size)
 			kfree(virtual_address);
 			return new_va;
 		}
+		//shrink
 		else
 		{
 			uint32 start=ROUNDDOWN(virtual,PAGE_SIZE);
@@ -949,27 +939,27 @@ void *krealloc(void *virtual_address, uint32 new_size)
 		      	Tree_Insert_Area((void*)Area,2);
 		      	if (free_start + free_size == kheapPageAllocBreak) Heap_Down();
 		      	return virtual_address;
-		  }
+			}
 
-		//extend
-		else{
-			uint32 need = new_round - old_round;
-			AddressNode *n = (AddressNode*)Find_Node(AddressRoot,start + old_round,1);
-			FreeArea*neighbor=n->area;
-			if (neighbor && neighbor->size >= need) {
-				Tree_Remove_Area(neighbor,0);
-				if (neighbor->address_in)
-					Tree_Remove_Area(neighbor,1);
-				if (neighbor->size == need)
+			//extend
+			else
+			{
+				uint32 need = new_round - old_round;
+				AddressNode *n = (AddressNode*)Find_Node(AddressRoot,start + old_round,1);
+				FreeArea*Area=n->area;
+				if (Area && Area->size >= need)
 				{
-					free_block(neighbor);
-				}
+					Tree_Remove_Area(Area,0);
+					if (Area->address_in)
+						Tree_Remove_Area(Area,1);
+					if (Area->size == need)
+						free_block(Area);
 				else
 				{
-					neighbor->address += need;
-					neighbor->size -= need;
-					Tree_Insert_Area((void*)neighbor,0);
-					Tree_Insert_Area((void*)neighbor,1);
+					Area->address += need;
+					Area->size -= need;
+					Tree_Insert_Area((void*)Area,0);
+					Tree_Insert_Area((void*)Area,1);
 				}
 				for (uint32 va = start + old_round; va < start + new_round; va += PAGE_SIZE) get_page((void*)va);
 		        Tree_Remove_Area(node->area,2);
@@ -980,16 +970,16 @@ void *krealloc(void *virtual_address, uint32 new_size)
 		        Tree_Insert_Area((void*)Area,2);
 		        return virtual_address;
 		    }
-		        void *new_va = kmalloc(new_size);
-		        if (new_va==NULL) return NULL;
-		        uint32 copy;
-		        if(old_size < new_size)
-		        	copy= old_size ;
-				else copy= new_size;
-		        memcpy(new_va, virtual_address, copy);
-		        kfree(virtual_address);
-		        return new_va;
-		}
+			void *new_va = kmalloc(new_size);
+			if (new_va==NULL) return NULL;
+		    uint32 copy;
+		    if(old_size < new_size)
+		    	copy= old_size ;
+			else copy= new_size;
+		    memcpy(new_va, virtual_address, copy);
+		    kfree(virtual_address);
+		    return new_va;
+			}
 		}
 	}
 	//Comment the following line

@@ -729,9 +729,9 @@ void free(void* virtual_address)
 	//Comment the following line
 	//panic("free() is not implemented yet...!!");
 	if(virtual_address==NULL)
-		return;
+		panic("invalid address");
 	uint32 virtual=(uint32)virtual_address;
-	if(virtual>=USER_HEAP_START&&virtual<dynAllocEnd){
+	if(virtual>=dynAllocStart&&virtual<dynAllocEnd){
 		free_block(virtual_address);
 		return;
 	}
@@ -967,21 +967,24 @@ void *realloc(void *virtual_address, uint32 new_size)
 	//panic("realloc() is not implemented yet...!!");
 	uint32 virtual=(uint32)virtual_address;
 	if(virtual_address==NULL){
-		if(new_size==0) return NULL;
+		if(new_size==0)
+			panic("no size and no address \n");
 		return malloc(new_size);
 	}
 	if(new_size==0){
 		free(virtual_address);
 		return NULL;
 	}
-	if((virtual>=USER_HEAP_START && virtual<dynAllocEnd))
+
+	if((virtual>=dynAllocStart && virtual<dynAllocEnd))
 	{
 		uint32 old_size=get_block_size(virtual_address);
 		if(old_size==0) return NULL;
 		if(new_size>DYN_ALLOC_MAX_BLOCK_SIZE){
 			void* new_va=malloc(new_size);
-			if(new_va==NULL) return NULL;
-			memcpy(new_va,virtual_address,old_size);
+			if(new_va==NULL)
+				return NULL;
+			sys_move_user_mem(virtual,(uint32)new_va,old_size);
 			free_block(virtual_address);
 			return new_va;
 		}
@@ -992,7 +995,7 @@ void *realloc(void *virtual_address, uint32 new_size)
 		if(new_size<=DYN_ALLOC_MAX_BLOCK_SIZE){
 			void* new_va=alloc_block(new_size);
 			if(new_va==NULL) return NULL;
-			memcpy(new_va,virtual_address,new_size);
+			sys_move_user_mem(virtual,(uint32)new_va,new_size);
 			free(virtual_address);
 			return new_va;
 		}
@@ -1006,7 +1009,7 @@ void *realloc(void *virtual_address, uint32 new_size)
 			uint32 new_round=ROUNDUP(new_size,PAGE_SIZE);
 			if(new_round==old_round)
 				return virtual_address;
-				//shrink
+			//shrink
 			if (new_round < old_round)
 			{
 				Tree_Remove_Area(node->area,2);
@@ -1022,53 +1025,52 @@ void *realloc(void *virtual_address, uint32 new_size)
 			    Area->size=new_round;
 			    Tree_Insert_Area((void*)Area,2);
 			    if (free_start + free_size == uheapPageAllocBreak) Heap_Down_user();
-			     return virtual_address;
-			  }
+			    return virtual_address;
+			}
 
-			//extend
-			else{
+		//extend
+			else
+			{
 				uint32 need = new_round - old_round;
 				AddressNode *n = (AddressNode*)Find_Node(AddressRoot,start + old_round,1);
-				FreeArea*neighbor=n->area;
-				if (neighbor && neighbor->size >= need) {
-					Tree_Remove_Area(neighbor,0);
-					if (neighbor->address_in)
-						Tree_Remove_Area(neighbor,1);
-					if (neighbor->size == need)
-					{
-						free_block(neighbor);
-					}
+				FreeArea*Area=n->area;
+				if (Area && Area->size >= need){
+					Tree_Remove_Area(Area,0);
+					if (Area->address_in)
+						Tree_Remove_Area(Area,1);
+					if (Area->size == need)
+						free_block(Area);
 					else
 					{
-						neighbor->address += need;
-						neighbor->size -= need;
-						Tree_Insert_Area((void*)neighbor,0);
-						Tree_Insert_Area((void*)neighbor,1);
+						Area->address += need;
+						Area->size -= need;
+						Tree_Insert_Area((void*)Area,0);
+						Tree_Insert_Area((void*)Area,1);
 					}
 					sys_allocate_user_mem(start+old_round,need);
-			        Tree_Remove_Area(node->area,2);
-			        AllocArea *Area=(AllocArea*)alloc_block(sizeof(AllocArea));
-			        if(Area==NULL)return NULL;
-			        Area->address=start;
-			        Area->size=new_round;
-			        Tree_Insert_Area((void*)Area,2);
-			        return virtual_address;
-			    }
-			       	void *new_va = malloc(new_size);
-			        if (new_va==NULL) return NULL;
-			        uint32 copy;
-			        if(old_size < new_size)
-			        	copy= old_size ;
-					else copy= new_size;
-			        sys_move_user_mem(start,(uint32)new_va,copy);
-			        free(virtual_address);
-			        return new_va;
-			}
+					Tree_Remove_Area(node->area,2);
+					AllocArea *Area=(AllocArea*)alloc_block(sizeof(AllocArea));
+					if(Area==NULL)return NULL;
+					Area->address=start;
+					Area->size=new_round;
+					Tree_Insert_Area((void*)Area,2);
+					return virtual_address;
+				}
+				void *new_va = malloc(new_size);
+				if (new_va==NULL) return NULL;
+				uint32 copy;
+				if(old_size < new_size)
+					copy= old_size ;
+				else copy= new_size;
+				sys_move_user_mem(start,(uint32)new_va,copy);
+				free(virtual_address);
+				return new_va;
 			}
 		}
-		//Comment the following line
-		//panic("krealloc() invalid address...!!");
-		return NULL;
+	}
+	//Comment the following line
+	//panic("krealloc() invalid address...!!");
+	return NULL;
 }
 
 
